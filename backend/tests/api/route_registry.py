@@ -20,6 +20,8 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from trail.db.models import Chunk, Source, SourceKind, SourceStatus
+
 # seed(session, owner_user_id) -> path params for a resource owned by that user
 Seeder = Callable[[AsyncSession, uuid.UUID], Awaitable[dict[str, str]]]
 
@@ -49,15 +51,76 @@ class ListRoute:
         return (self.method, self.path)
 
 
-ID_ROUTES: list[IdRoute] = []
+# ------------------------------------------------------------------------------- seeders
+async def _seed_source(
+    session: AsyncSession, owner: uuid.UUID, status: SourceStatus = SourceStatus.READY
+) -> Source:
+    source = Source(
+        user_id=owner,
+        kind=SourceKind.TEXT_NOTE,
+        title="Owner A's private notes",
+        raw_text="Spacing beats cramming.",
+        status=status,
+    )
+    session.add(source)
+    await session.flush()
+    return source
 
-LIST_ROUTES: list[ListRoute] = []
+
+async def seed_source(session: AsyncSession, owner: uuid.UUID) -> dict[str, str]:
+    return {"source_id": str((await _seed_source(session, owner)).id)}
+
+
+async def seed_failed_source(session: AsyncSession, owner: uuid.UUID) -> dict[str, str]:
+    source = await _seed_source(session, owner, SourceStatus.FAILED)
+    return {"source_id": str(source.id)}
+
+
+async def seed_needs_input_source(session: AsyncSession, owner: uuid.UUID) -> dict[str, str]:
+    source = await _seed_source(session, owner, SourceStatus.NEEDS_INPUT)
+    return {"source_id": str(source.id)}
+
+
+async def seed_chunk(session: AsyncSession, owner: uuid.UUID) -> dict[str, str]:
+    source = await _seed_source(session, owner)
+    chunk = Chunk(
+        user_id=owner,
+        source_id=source.id,
+        ordinal=0,
+        text="Spacing beats cramming.",
+        token_count=4,
+        start_char=0,
+        end_char=23,
+    )
+    session.add(chunk)
+    await session.flush()
+    return {"source_id": str(source.id), "chunk_id": str(chunk.id)}
+
+
+async def seed_source_for_list(session: AsyncSession, owner: uuid.UUID) -> dict[str, str]:
+    return {"id": (await seed_source(session, owner))["source_id"]}
+
+
+SOURCE = "/api/v1/sources/{source_id}"
+
+ID_ROUTES: list[IdRoute] = [
+    IdRoute("GET", SOURCE, seed_source),
+    IdRoute("PATCH", SOURCE, seed_needs_input_source, json={"title": "B was here"}),
+    IdRoute("DELETE", SOURCE, seed_source),
+    IdRoute("POST", SOURCE + "/retry", seed_failed_source),
+    IdRoute("GET", SOURCE + "/chunks/{chunk_id}", seed_chunk),
+]
+
+LIST_ROUTES: list[ListRoute] = [
+    ListRoute("GET", "/api/v1/sources", seed_source_for_list),
+]
 
 SELF_ROUTES: set[tuple[str, str]] = {
     ("GET", "/api/v1/me"),
     ("PATCH", "/api/v1/me"),
     ("GET", "/api/v1/me/export"),
     ("DELETE", "/api/v1/me"),
+    ("POST", "/api/v1/sources"),  # creates for the caller only; see test_sources_api.py
 }
 
 # Routes that need no auth at all. Must stay tiny.

@@ -307,6 +307,7 @@ class Concept(Base):
     __table_args__ = (
         CheckConstraint("importance BETWEEN 1 AND 5", name="importance_range"),
         Index("ix_concepts_user_id", "user_id"),
+        Index("ix_concepts_definition_chunk_id", "definition_chunk_id"),
         Index(
             "concepts_unique_active",
             "user_id",
@@ -350,6 +351,7 @@ class ConceptMention(Base):
     __table_args__ = (
         PrimaryKeyConstraint("concept_id", "chunk_id", name="pk_concept_mentions"),
         Index("ix_concept_mentions_user_id_source_id", "user_id", "source_id"),
+        Index("ix_concept_mentions_chunk_id", "chunk_id"),
     )
 
     concept_id: Mapped[uuid.UUID] = mapped_column(
@@ -400,6 +402,8 @@ class Card(Base):
     __table_args__ = (
         Index("cards_due", "user_id", "status", "due"),
         Index("ix_cards_user_id_concept_id", "user_id", "concept_id"),
+        Index("ix_cards_source_id", "source_id"),
+        Index("ix_cards_chunk_id", "chunk_id"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()

@@ -1,43 +1,94 @@
 """Local worker entrypoint: ``python -m trail.worker.local``.
 
-Phase 0 stub: logs a heartbeat periodically and exits cleanly on SIGINT/SIGTERM. The Postgres
-job-polling loop arrives with the JobQueue in a later phase.
+Polls the Postgres queue (``app.jobs``) on ``worker_database_url``: claim one due job
+(``FOR UPDATE SKIP LOCKED``, short transaction), run it through ``worker.handlers``, repeat.
+On start, and every :data:`SWEEP_SECONDS`, ``running`` jobs with a stale heartbeat are put back
+to ``queued`` (a worker killed mid-job, AC2.5). SIGINT/SIGTERM stop it after the current job.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import datetime as dt
 import signal
+import time
 
-from trail.config import get_settings
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from trail.ai.providers import get_embedding_provider
+from trail.config import Settings, get_settings
+from trail.db.session import create_engine, create_session_factory
 from trail.logging import configure_logging, get_logger
+from trail.queue.postgres import STALE_LEASE, claim_next_job, requeue_stale_jobs
+from trail.worker.handlers import WorkerDeps, execute_job
 
-HEARTBEAT_SECONDS = 30.0
+POLL_SECONDS = 1.0
+SWEEP_SECONDS = 30.0
 
 log = get_logger("trail.worker.local")
 
 
-async def run(stop: asyncio.Event, heartbeat_seconds: float = HEARTBEAT_SECONDS) -> int:
-    """Emit heartbeats until ``stop`` is set. Returns the number of heartbeats logged."""
-    beats = 0
-    log.info("worker_started", mode="stub", heartbeat_seconds=heartbeat_seconds)
+async def _wait(stop: asyncio.Event, seconds: float) -> None:
+    with contextlib.suppress(TimeoutError):
+        await asyncio.wait_for(stop.wait(), timeout=seconds)
+
+
+async def run(
+    stop: asyncio.Event,
+    deps: WorkerDeps,
+    *,
+    poll_seconds: float = POLL_SECONDS,
+    sweep_seconds: float = SWEEP_SECONDS,
+    lease: dt.timedelta = STALE_LEASE,
+) -> int:
+    """Process jobs until ``stop`` is set. Returns the number of jobs executed."""
+    processed = 0
+    log.info("worker_started", poll_seconds=poll_seconds)
+    last_sweep = float("-inf")
     while not stop.is_set():
-        beats += 1
-        log.info("worker_heartbeat", beat=beats)
         try:
-            await asyncio.wait_for(stop.wait(), timeout=heartbeat_seconds)
-        except TimeoutError:
+            if time.monotonic() - last_sweep >= sweep_seconds:
+                requeued = await requeue_stale_jobs(deps.session_factory, lease)
+                if requeued:
+                    log.warning("worker_requeued_stale_jobs", count=requeued)
+                last_sweep = time.monotonic()
+            job = await claim_next_job(deps.session_factory)
+        except Exception as exc:  # DB hiccup: keep the loop alive
+            log.error("worker_poll_error", error=type(exc).__name__)
+            await _wait(stop, poll_seconds)
             continue
-    log.info("worker_stopped", beats=beats)
-    return beats
+        if job is None:
+            await _wait(stop, poll_seconds)
+            continue
+        outcome = await execute_job(job, deps)
+        processed += 1
+        log.info("worker_job_done", job_id=str(job.id), type=job.type, outcome=outcome)
+    log.info("worker_stopped", processed=processed)
+    return processed
+
+
+def build_deps(settings: Settings) -> tuple[WorkerDeps, AsyncEngine]:
+    engine = create_engine(settings, settings.worker_database_url)
+    deps = WorkerDeps(
+        settings=settings,
+        session_factory=create_session_factory(engine),
+        embedder=get_embedding_provider(settings),
+    )
+    return deps, engine
 
 
 async def _main() -> None:
+    settings = get_settings()
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
-    await run(stop)
+    deps, engine = build_deps(settings)
+    try:
+        await run(stop, deps)
+    finally:
+        await engine.dispose()
 
 
 def main() -> None:

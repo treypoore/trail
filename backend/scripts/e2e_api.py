@@ -1,4 +1,4 @@
-"""Start a test-mode API for Playwright (``make e2e``): migrate the TEST database, then serve.
+"""Start a test-mode API + worker for Playwright (``make e2e``): migrate the TEST DB, then serve.
 
 Usage (from backend/; Playwright's webServer runs this):
     ENV=test PYTHONPATH=src uv run --no-sync python scripts/e2e_api.py --port 8001
@@ -10,12 +10,18 @@ refuses to start unless that database's name contains "test". Auth is test mode
 (``AUTH_TEST_MODE``): tokens come from ``scripts/mint_test_token.py`` run with the same
 ``SUPABASE_URL``, so the issuer matches.
 
+The local job worker runs in the same process (``asyncio.gather`` with ``uvicorn.Server.serve``)
+against the same test database, so a created source walks through to ``ready``. AI is forced to
+the deterministic fakes (``AI_FAKE``), YouTube fetching is off, and the daily source limit is
+high, because ``trail_test`` persists across e2e runs.
+
 Process env read: ENV (must be "test"), TEST_DATABASE_URL, SUPABASE_URL, CORS_ORIGINS.
 """
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import os
 import sys
 from collections.abc import Sequence
@@ -27,6 +33,7 @@ from trail.config import Settings
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_CORS = "http://localhost:5174,http://127.0.0.1:5174"
+E2E_SOURCE_LIMIT = 100_000
 
 
 class UnsafeE2EConfigError(RuntimeError):
@@ -49,6 +56,11 @@ def build_settings(environ: dict[str, str] | None = None) -> Settings:
         database_url=test_url,
         cors_origins=environ.get("CORS_ORIGINS") or DEFAULT_CORS,
         log_level="WARNING",
+        ai_fake=True,
+        enable_yt_fetch=False,
+        limit_sources_day=E2E_SOURCE_LIMIT,
+        queue_backend="postgres",
+        database_url_worker="",
     )
 
 
@@ -74,13 +86,36 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
+    migrate(settings)
+    asyncio.run(serve(settings, args.host, args.port))
+    return 0
+
+
+async def serve(settings: Settings, host: str, port: int) -> None:
+    """Run the API and the local worker together; stop both on SIGINT/SIGTERM."""
     import uvicorn
 
+    from trail.logging import configure_logging
     from trail.main import create_app
+    from trail.worker import local as worker
 
-    migrate(settings)
-    uvicorn.run(create_app(settings), host=args.host, port=args.port, log_level="warning")
-    return 0
+    configure_logging(settings.log_level)
+    server = uvicorn.Server(
+        uvicorn.Config(create_app(settings), host=host, port=port, log_level="warning")
+    )
+    stop = asyncio.Event()
+    deps, engine = worker.build_deps(settings)
+
+    async def run_api() -> None:
+        try:
+            await server.serve()  # handles SIGINT/SIGTERM itself
+        finally:
+            stop.set()
+
+    try:
+        await asyncio.gather(run_api(), worker.run(stop, deps))
+    finally:
+        await engine.dispose()
 
 
 if __name__ == "__main__":

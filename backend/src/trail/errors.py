@@ -44,11 +44,18 @@ class ErrorEnvelope(BaseModel):
 class AppError(Exception):
     """Raise from services for an expected, client-visible error."""
 
-    def __init__(self, code: str, message: str, status_code: int = 400) -> None:
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        status_code: int = 400,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.status_code = status_code
+        self.headers = headers
 
 
 class NotFoundError(AppError):
@@ -77,7 +84,7 @@ def error_response(
 
 async def _app_error_handler(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)
-    return error_response(request, exc.status_code, exc.code, exc.message)
+    return error_response(request, exc.status_code, exc.code, exc.message, exc.headers)
 
 
 async def _http_exception_handler(request: Request, exc: Exception) -> JSONResponse:
@@ -94,8 +101,16 @@ async def _http_exception_handler(request: Request, exc: Exception) -> JSONRespo
     )
 
 
+# A request-model validator raises ``PydanticCustomError(TOO_LARGE_ERROR_TYPE, ...)`` for an
+# over-size payload (AI_SPEC §10: "413-style too_large on paste").
+TOO_LARGE_ERROR_TYPE = "too_large"
+
+
 async def _validation_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, RequestValidationError)
+    for err in exc.errors():
+        if err.get("type") == TOO_LARGE_ERROR_TYPE:
+            return error_response(request, 413, "too_large", str(err.get("msg", "Too large")))
     # Build the message from location + reason only; never echo the submitted input back.
     parts: list[str] = []
     for err in exc.errors()[:5]:

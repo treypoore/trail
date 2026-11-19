@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from trail.api.routes import health, me
+from trail.api.routes import health, me, sources
 from trail.config import Settings, get_settings
 from trail.db.session import dispose_engine
 from trail.errors import register_exception_handlers
@@ -76,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(me.router, prefix=API_V1_PREFIX)
+    app.include_router(sources.router, prefix=API_V1_PREFIX)
 
     get_logger("trail.startup").info("app_created", env=settings.env)
     return app

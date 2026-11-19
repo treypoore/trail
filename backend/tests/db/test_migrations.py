@@ -54,6 +54,11 @@ NAMED_INDEXES = {
     "concepts_embedding_hnsw",
     "cards_due",
     "jobs_poll",
+    # 0003: FK indexes for source-delete cascades
+    "ix_cards_source_id",
+    "ix_cards_chunk_id",
+    "ix_concept_mentions_chunk_id",
+    "ix_concepts_definition_chunk_id",
 }
 
 
@@ -175,4 +180,4 @@ async def test_downgrade_base_then_upgrade_head(migrated_db: str, db_engine: Asy
         )
         version = await conn.scalar(text("SELECT version_num FROM app.alembic_version"))
     assert tables == EXPECTED_TABLES | {"alembic_version"}
-    assert version == "0002_deleted_users"
+    assert version == "0003_fk_indexes"

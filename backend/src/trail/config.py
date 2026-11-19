@@ -76,6 +76,9 @@ class Settings(BaseSettings):
     queue_backend: Literal["postgres", "sqs"] = "postgres"
     sqs_queue_url: str = ""
     enable_yt_fetch: bool = True
+    # Contact URL in the fetcher's User-Agent ("TrailBot/1.0 (+<url>)", SECURITY §3 rule 6). Some
+    # sites (Wikipedia) refuse a bot UA without one. Phase 6 sets it to the app's domain.
+    fetch_bot_url: str = "https://trail.invalid/bot"
 
     # --- AWS (prod only) ---
     aws_region: str = "us-east-2"

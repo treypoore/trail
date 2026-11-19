@@ -52,6 +52,11 @@ def test_uses_test_database_and_test_auth(monkeypatch: pytest.MonkeyPatch) -> No
     assert settings.auth_test_mode is True
     assert "http://localhost:5174" in settings.cors_origin_list
     assert "http://localhost:5173" not in settings.cors_origin_list
+    # Hermetic worker: fake AI, no YouTube fetching, a limit that never trips across runs.
+    assert settings.ai_fake is True
+    assert settings.enable_yt_fetch is False
+    assert settings.limit_sources_day >= 10_000
+    assert settings.worker_database_url == TEST_URL
 
 
 def test_cors_origins_override() -> None:
