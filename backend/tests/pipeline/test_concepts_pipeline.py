@@ -137,7 +137,7 @@ async def test_fake_end_to_end_creates_concepts_with_verbatim_evidence(
         .all()
     )
     assert calls
-    assert all(c.prompt_version == "concept_extract/v1" and c.ok for c in calls)
+    assert all(c.prompt_version == "concept_extract/v2" and c.ok for c in calls)
 
 
 async def test_injected_concept_with_quote_not_in_chunk_is_dropped(
@@ -380,7 +380,7 @@ async def test_call_structured_logs_attempts_and_raises_after_second_failure(
             job_id=None,
             purpose="unit",
             model="claude-haiku-5-5",
-            prompt=load_prompt("concept_extract", "v1"),
+            prompt=load_prompt("concept_extract", "v2"),
             user_content="x",
             schema=ConceptExtraction,
         )
@@ -393,7 +393,7 @@ async def test_call_structured_logs_attempts_and_raises_after_second_failure(
     ).all()
     assert len(rows) == 2
     assert not any(r.ok for r in rows)
-    assert {r.prompt_version for r in rows} == {"concept_extract/v1"}
+    assert {r.prompt_version for r in rows} == {"concept_extract/v2"}
 
 
 async def test_call_structured_truncation_is_invalid_and_provider_error_logged(

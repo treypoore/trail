@@ -55,7 +55,7 @@ REPORTS_DIR = EVALS_DIR / "reports"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 SIM_MATCH = 0.85  # E6: embedding similarity threshold for a name match
 E6_GATE, E7_RECALL_GATE = 0.80, 0.75
-PROMPT_VERSIONS = "concept_extract/v1, canonicalize/v1"
+PROMPT_VERSIONS = "concept_extract/v2, canonicalize/v1"
 
 
 # --------------------------------------------------------------------------------- fixtures

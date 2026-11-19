@@ -24,7 +24,7 @@ class ConceptItem(BaseModel):
 
 
 class ConceptExtraction(BaseModel):
-    concepts: list[ConceptItem] = Field(max_length=12)
+    concepts: list[ConceptItem] = Field(max_length=15)
 
 
 class AdjudicationDecision(BaseModel):

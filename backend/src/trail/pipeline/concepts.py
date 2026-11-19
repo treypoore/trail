@@ -3,7 +3,7 @@
 Phase 3 scope cut: concepts only. No relation extraction and no co-occurrence edges, so zero
 edges are created.
 
-Flow: chunks -> windows of up to 6,000 tokens -> fast-model extraction (``concept_extract/v1``)
+Flow: chunks -> windows of up to 6,000 tokens -> fast-model extraction (``concept_extract/v2``)
 -> guards (every kept concept has a valid ``chunk_ref`` and a quote verbatim in that chunk) ->
 dedupe within the batch -> embed ``"name: definition"`` -> canonicalize and write
 (:mod:`trail.pipeline.canonicalize`). LLM and embedding calls run outside any DB transaction; the
@@ -136,7 +136,7 @@ async def extract_window(
             job_id=ctx.job_id,
             purpose=EXTRACT_PURPOSE,
             model=ctx.settings.llm_model_fast,
-            prompt=load_prompt("concept_extract", "v1"),
+            prompt=load_prompt("concept_extract", "v2"),
             user_content=render_window(window),
             schema=ConceptExtraction,
             max_tokens=EXTRACT_MAX_TOKENS,

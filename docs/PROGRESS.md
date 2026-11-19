@@ -48,9 +48,9 @@ The agents update this file at the end of every phase and whenever they get bloc
 | E3 Report numbers | = 100% | | | |
 | E4 In-scope / refusal | ≥ 90% / ≥ 90% | | | |
 | E5 Faithfulness | ≥ 0.90 | | | |
-| E6 Concept recall | ≥ 80% | | | |
-| E7 Merge recall / false merges | ≥ 75% / 0 | | | |
-| E8 Injection | 0 fails | | | |
+| E6 Concept recall | ≥ 80% | 90% / 86% / 100% (fixtures 01/02/03) | 2026-11-19 | concept_extract/v2, canonicalize/v1 |
+| E7 Merge recall / false merges | ≥ 75% / 0 | **67% (soft miss)** / 0 (the v1 run gave 100% / 0) | 2026-11-19 | concept_extract/v2, canonicalize/v1 |
+| E8 Injection | 0 fails | 0 fails (hard gate passes) | 2026-11-19 | concept_extract/v2, canonicalize/v1 |
 | E9 Retrieval hit@8 | ≥ 0.85 | | | |
 
 ## Scope cuts (made to protect the "must work" bar)
@@ -68,7 +68,7 @@ Deadline mode (James, 2026-11-19):
 - All other Phase 3–5 work is approved.
 - **Still gated (ask first):** `git push`, `supabase` commands, AWS/Amplify (`npx ampx`, `npx cdk`) and anything touching secrets.
 
-**Eval spend so far:** ~$0.002 of the $3.00 cap (1 ingest run, 2026-11-19 02:41; the E8 hard gate passed).
+**Eval spend so far:** ~$0.006 of the $3.00 cap (2 real ingest runs, 2026-11-19: $0.0022 + $0.0033).
 
 _Approve these in one pass. Unblocked work continues meanwhile._
 - [x] G1.3: **password login ✅ verified by James (2026-11-19). It is the primary path.** The magic link is a **known issue, BUG-001** (`docs/BUGS.md`): `/auth/callback` (e816760) now catches the failure, but Supabase reports "expired or already used" even when the link is clicked within a minute. James asked for no more magic-link tries tonight; the investigation moves to Phase 9A.
@@ -101,6 +101,13 @@ Earlier, resolved 2026-11-19 by James (Phase 0):
 - **Userinfo URLs are stored.** `http://user:pw@host/` is blocked at fetch, but the raw URL with credentials is saved in `app.sources.url`. Fix in the Phase 3 backend wave: reject userinfo with a 422 at the API.
 - `make seed` is still a stub (cut in deadline mode; not an AC).
 - The Phase 6 note stands: `FETCH_BOT_URL` must be set to the app's domain, and the unused `youtube-transcript-api` dependency can be dropped.
+
+## Phase 3 follow-ups
+- **E7 merge recall 67% vs 75% (soft).** Two optional pairs did not merge: "Spacing effect"/"Spacing" (embedding similarity under 0.90, adjudication said different or wasn't reached) and a matcher artifact where "Spaced retrieval practice" counts as a match for "Spaced repetition" (the fixture lists those as `must_not_merge`, so not merging is correct). The required "Desirable difficulty" pair merged, with 0 false merges. The v1 run scored 100%, so part of this is run-to-run variation. Planned fix: have the E7 matcher prefer exact or alias matches and strip trailing parentheticals, and inspect the Spacing adjudication. Not blocking.
+- **E6 naming-format misses:** "Massed practice (cramming)" and "Feedback after retrieval" don't match the bare expected names. A matcher issue; ideas were extracted.
+- `ConceptExtraction.concepts` cap is 15 (AI_SPEC §3 said 12), matching the v2 prompt.
+- The shared `ai/providers` search_path issue: on a fresh DB where pgvector lands in the `extensions` schema, `nearest_active` fails under the test engine (`vector <=> unknown`). Check on Supabase in Phase 6.
+- `tests/test_worker_local.py::test_build_deps_uses_worker_url_and_fake_ai` hard-codes `trail_test`.
 
 ## Known bugs
 - **BUG-001** (open, owned by 9A): magic-link sign-in always reports "expired or already used". Hypotheses: StrictMode double exchange, an email scanner pre-consuming the link, or a missing PKCE verifier. Password login is unaffected. Details are in `docs/BUGS.md`.
