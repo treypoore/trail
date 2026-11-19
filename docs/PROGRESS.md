@@ -4,8 +4,8 @@ The agents update this file at the end of every phase and whenever they get bloc
 
 ## Current status
 - **Mode:** DEADLINE MODE (James, 2026-11-19). 5.3, 5.4 and 6.2 are due 2026-11-19 22:00. Run order: 1 → 2 → 3 → 4 → 5 → 6 → 9A. Phases 7, 8, 9 and 10 are deferred to v1.1.
-- **Current phase:** Phase 3 ✅ verified. Next: Phase 4 (cards and FSRS review; recall cards only)
-- **Last verified:** Phase 3 on 2026-11-19 (verifier: AC3.1–AC3.5 PASS at 7de44fb). Before that, Phase 2 (AC2.1–AC2.7 PASS at 4944d0b) and Phase 1 on 2026-11-19 (verifier: AC1.1, 1.2, 1.3, 1.5 PASS and AC1.4 Playwright PASS at 4ceeb4d; the G1.3 manual login is pending)
+- **Current phase:** Phase 4 ✅ verified (the 10-card quality session is James's pending, non-blocking gate). Next: Phase 5 (grounded tutor)
+- **Last verified:** Phase 4 on 2026-11-19 (verifier: AC4.1–AC4.6 PASS at a8c459c). Before that, Phase 3 (AC3.1–AC3.5 PASS at 7de44fb) and Phase 2 (AC2.1–AC2.7 PASS at 4944d0b) and Phase 1 on 2026-11-19 (verifier: AC1.1, 1.2, 1.3, 1.5 PASS and AC1.4 Playwright PASS at 4ceeb4d; the G1.3 manual login is pending)
 - **Live URLs:** web: n/a · API: n/a
 - **Release:** R1 ☐ local · ☐ deployed  |  R2 ☐ local · ☐ deployed
 
@@ -16,7 +16,7 @@ The agents update this file at the end of every phase and whenever they get bloc
 | 1 Data + auth | ✅ (password login verified at G1.3; magic link = BUG-001, 9A) | 2026-11-19 | `phase-1` | 197 backend + 64 frontend tests, 22 E2E (2 viewports); migrations 0001–0002; RLS on all 18 app relations |
 | 2 Ingestion | ✅ | 2026-11-19 | `phase-2` | 468 backend + 126 frontend tests, 30 E2E; migration 0003; `make seed` cut; YouTube always needs_input |
 | 3 Concepts | ✅ | 2026-11-19 | `phase-3` | 525 backend + 140 frontend tests, 32 E2E; E6 90/86/100%, E8 0 fails; relations cut; E7 recall 67% (soft) |
-| 4 Review (FSRS) | ☐ | | | |
+| 4 Review (FSRS) | ✅ (10-card quality gate pending) | 2026-11-19 | `phase-4` | 591 backend + 162 frontend tests, 34 E2E; migration 0004; fixture 01 → 20 cards, 60/60 stored cards pass evidence; MCQ cut |
 | 5 Tutor | ☐ | | | |
 | 6 Deploy R1 | ☐ (runs after 5 in deadline mode) | | | |
 | 7 Map | ⏸ deferred to v1.1 | | | |
@@ -44,7 +44,7 @@ The agents update this file at the end of every phase and whenever they get bloc
 | Gate | Target | Latest | Run date | Prompt versions |
 |---|---|---|---|---|
 | E1 Citation validity | = 100% | | | |
-| E2 Stored card evidence | = 100% (gen ≥ 85%) | | | |
+| E2 Stored card evidence | = 100% (gen ≥ 85%) | 100% stored (60/60), 100% generated (64/64) | 2026-11-19 | card_gen/v1 |
 | E3 Report numbers | = 100% | | | |
 | E4 In-scope / refusal | ≥ 90% / ≥ 90% | | | |
 | E5 Faithfulness | ≥ 0.90 | | | |
