@@ -63,6 +63,7 @@ Deadline mode (James, 2026-11-19):
 - **Process:** at most one fix-and-verify loop per phase, then log what's unresolved and move on. `code-reviewer` runs only for Phases 1 and 5 and the 9A audit. The verifier checks every phase. No push until Phase 6.
 
 ## Approvals queued for James
+- [x] **G6.1, Phase 6 resource plan and cost approved by James (2026-11-19, about 07:15): about $1–5/month AWS plus provider pay-as-you-go, capped by `LLM_DAILY_BUDGET_USD`.** This approves the cost only. `git push`, the `supabase`/AWS commands and the secrets script remain gated on their own steps.
 **Standing approvals (James, 2026-11-19):**
 - Every `make eval` run in Phases 3, 4 and 5 is pre-approved. **Stop and tell James if cumulative eval spend passes $3.** Spend is tracked below and summed from `app.llm_calls.cost_usd_est` for eval runs.
 - All other Phase 3–5 work is approved.
