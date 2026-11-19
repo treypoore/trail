@@ -6,14 +6,27 @@ the repo-root .env. Run with ``uvicorn --factory trail.main:create_app``.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from trail.api.routes import health
+from trail.api.routes import health, me
 from trail.config import Settings, get_settings
+from trail.db.session import dispose_engine
 from trail.errors import register_exception_handlers
 from trail.logging import configure_logging, get_logger
 from trail.middleware import REQUEST_ID_HEADER, RequestIdMiddleware, UnhandledErrorMiddleware
+
+API_V1_PREFIX = "/api/v1"
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # The engine is created lazily on first DB use (db.session.get_session_factory).
+    yield
+    await dispose_engine(app.state)
 
 
 class UnsafeConfigError(RuntimeError):
@@ -39,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=None if is_prod else "/docs",
         redoc_url=None,
         openapi_url=None if is_prod else "/openapi.json",
+        lifespan=_lifespan,
     )
     app.state.settings = settings
 
@@ -61,6 +75,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestIdMiddleware)
 
     app.include_router(health.router)
+    app.include_router(me.router, prefix=API_V1_PREFIX)
 
     get_logger("trail.startup").info("app_created", env=settings.env)
     return app

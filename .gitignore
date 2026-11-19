@@ -6,6 +6,9 @@
 **/.env.*
 !**/.env.example
 
+# Test-mode JWT signing key (scripts/mint_test_token.py, ENV=test only)
+backend/.test-keys/
+
 # Python
 __pycache__/
 *.py[cod]

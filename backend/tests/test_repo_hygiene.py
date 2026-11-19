@@ -49,3 +49,13 @@ def test_gitignore_does_not_ignore_env_example() -> None:
         ["git", "check-ignore", "-q", "--no-index", ".env.example"], cwd=REPO_ROOT, check=False
     )
     assert res.returncode == 1, ".env.example must stay tracked"
+
+
+def test_test_mode_signing_key_is_git_ignored() -> None:
+    if shutil.which("git") is None or not (REPO_ROOT / ".git").exists():
+        pytest.skip("not a git checkout")
+    path = "backend/.test-keys/jwt_test_rsa.pem"
+    res = subprocess.run(
+        ["git", "check-ignore", "-q", "--no-index", path], cwd=REPO_ROOT, check=False
+    )
+    assert res.returncode == 0, f"{path} must be git-ignored"

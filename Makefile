@@ -30,10 +30,11 @@ PY_RUN   := PYTHONPATH=src uv run --no-sync
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-setup: ## Install backend (uv) and frontend (npm) deps, start Docker Postgres
+setup: ## Install backend (uv) and frontend (npm) deps, start Docker Postgres, migrate
 	cd $(BACKEND) && uv sync --locked
 	cd $(FRONTEND) && npm ci
 	$(MAKE) db-up
+	$(MAKE) migrate
 
 db-up: ## Start the local pgvector Postgres (port 54329) and wait until healthy
 	$(DOCKER) compose up -d --wait db
@@ -46,7 +47,7 @@ dev: db-up ## Run the API (:8000), the local worker and the web app (:5173) toge
 
 test: test-backend test-web ## Backend pytest + frontend vitest
 
-test-backend: ## pytest only (needs `make db-up` once later phases add DB tests)
+test-backend: db-up ## pytest only (uses Docker Postgres trail_test; resets its app schema)
 	cd $(BACKEND) && uv run --no-sync pytest
 
 test-web: ## vitest only
@@ -81,11 +82,14 @@ format: ## ruff format + prettier
 	cd $(BACKEND) && uv run --no-sync ruff format .
 	cd $(FRONTEND) && npm run format
 
+# Targets whatever DATABASE_URL points at (.env, read by Python). That is Docker by default; if
+# .env points at a Supabase project, this migrates that project.
 migrate: ## alembic upgrade head (DATABASE_URL from .env)
-	@echo "make migrate: not implemented until Phase 1 (Alembic setup)." >&2; exit 1
+	cd $(BACKEND) && $(PY_RUN) alembic upgrade head
 
-migration: ## alembic revision --autogenerate (usage: make migration m="msg")
-	@echo "make migration: not implemented until Phase 1 (Alembic setup)." >&2; exit 1
+migration: ## alembic revision --autogenerate (usage: make migration m="msg"); hand-review it
+	@if [ -z "$(m)" ]; then echo 'usage: make migration m="describe the change"' >&2; exit 1; fi
+	cd $(BACKEND) && $(PY_RUN) alembic revision --autogenerate -m "$(m)"
 
 # Costs real money (Anthropic + OpenAI calls). Guarded: requires CONFIRM=1. Optional ONLY=<suite>.
 eval: ## Run docs/EVALS.md suites against real APIs (costs money; needs CONFIRM=1)
