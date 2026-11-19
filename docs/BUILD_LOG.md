@@ -106,7 +106,7 @@ Use the same structure every time:
   - The AWS_LAMBDA_FUNCTION_NAME guard was skipped (it would need a new env var).
 
 ## Phase 2: Sources and the ingestion pipeline  (2026-11-19)
-- Agent wall-clock: 0:46 (01:33 → 02:19 build; verifier finished shortly after)  |  James's hands-on time: ~5 min (one real-embedding smoke test, plus the magic-link retests, which are logged under BUG-001)
+- Agent wall-clock: 0:56 (01:33 start → 02:29 `phase-2` tag; build done 02:19, then verification and close-out)  |  James's hands-on time: ~5 min (one real-embedding smoke test, plus the magic-link retests, which are logged under BUG-001)
 - Prompts that drove the work:
   1. "/build-phase 1" then the deadline-mode instruction, which ran Phase 2 straight after Phase 1 closed. The Phase 2 Plan ran while the Phase 1 verifier was working.
   2. Fixed interfaces up front. The ai-engineer got exact signatures for `EmbeddingProvider`, `chunk_text` and `log_llm_call`, and the backend engineer coded against them in parallel. No rework.
@@ -130,7 +130,7 @@ Use the same structure every time:
 - Scope cuts / deviations: no YouTube fetch (deadline mode); `make seed` cut; the SQS queue is a skeleton for Phase 6; a killed worker's job resumes after the 60–90 s lease, not instantly.
 
 ## Phase 3: Concepts and canonicalization  (2026-11-19)
-- Agent wall-clock: 0:21 build (02:30 → 02:44), verifier finished by ~02:50. Wall-clock to be refined from the git log  |  James's hands-on time: 0 (evals pre-approved up to $3)
+- Agent wall-clock: 0:17 (02:29 → 02:46 `phase-3` tag, measured from git)  |  James's hands-on time: 0 (evals pre-approved up to $3)
 - Prompts that drove the work:
   1. Fixed interfaces up front (provider protocol, `call_structured`, repository signatures, API shapes). Three builders ran in parallel (ai, backend, frontend) on disjoint directories, with the ai-engineer on its own throwaway DB so it never clashed with trail_test.
   2. Eval-driven fix: after the first real run showed E6 at 60% and 67%, the ai-engineer was told to write `concept_extract/v2` with generic coverage rules and not to mention any fixture content, so passing wouldn't be tuning to the test.
@@ -145,7 +145,7 @@ Use the same structure every time:
 - Scope cuts / deviations: relations and co-occurrence edges cut; concepts cap 15 instead of 12; structured output not via a forced tool; **canonicalize/v1 contains fixture vocabulary (fix planned in 9A, see PROGRESS)**; the Library row concept count was not built.
 
 ## Phase 4: Cards and spaced-repetition review (FSRS)  (2026-11-19)
-- Agent wall-clock: about 0:55 build (02:47 → ~03:40), with the verifier finishing shortly after. To be refined from the git log  |  James's hands-on time: 0 so far (the 10-card quality session is pending)
+- Agent wall-clock: 0:37 (02:46 → 03:23 `phase-4` tag, measured from git)  |  James's hands-on time: 0 so far (the 10-card quality session is pending)
 - Prompts that drove the work:
   1. Three parallel builders (ai, backend, frontend) on disjoint directories with fixed interfaces, the same pattern as Phase 3. The AI engineer used its own throwaway DB so it never clashed with trail_test.
   2. After the first real card eval, the card prompt's example turned out to use a fixture topic (compound interest). The prompt hadn't been committed, so it was swapped for an unrelated topic and the eval rerun on the committed prompt.
@@ -162,7 +162,7 @@ Use the same structure every time:
 - Scope cuts / deviations: MCQ cut; card drop counts are not written to llm_calls.error; the card dedupe re-embeds existing prompts each step.
 
 ## Phase 5: Grounded tutor with citations  (2026-11-19)
-- Agent wall-clock: about 0:50 build (03:24 → ~04:15), plus the review fix cycle and verification. To be refined from the git log  |  James's hands-on time: 0 so far (his 3 tutor questions are pending)
+- Agent wall-clock: 0:32 (03:23 → 03:55 `phase-5` tag, measured from git; includes the code review, its fix cycle and verification)  |  James's hands-on time: 0 so far (his 3 tutor questions are pending)
 - Prompts that drove the work:
   1. The Phase 5 Plan ran while the Phase 4 verifier was working. It had read the installed SDK and found that native citations are supported, that citations can't be combined with the JSON-schema output used in Phases 3 and 4, and that no global budget check existed. This shaped the three builder briefs.
   2. Interfaces fixed up front (`ask`, `retrieve`, `grounded_answer`, `validate_citations`, the endpoint shapes), so the ai, backend and frontend engineers built in parallel with a clean integration.
@@ -176,3 +176,18 @@ Use the same structure every time:
 - Verification evidence: AC5.1 E1 100% (41/41) and E8 0 failures, with E1 counted on the model's raw citations before filtering; AC5.2 E4 100/100, E5 0.95, E9 100%; AC5.3 the by-hand run (a forced uncited model reply was replaced by not-in-sources, with 0 rows containing the model text); AC5.4 38 E2E; AC5.5 curl 429 with Retry-After and 503 with no messages persisted; AC5.6 two users, different notes, retrieved ids only their own; R1 local checkpoint with 9 screenshots per viewport in docs/evidence/phase-5/.
 - Eval results: see PROGRESS. Spend about $1.36 of $3 total.
 - Scope cuts / deviations: no relations; the tutor eval ingests fixtures only as far as chunks and embeddings; the injection fixtures end as not-in-sources answers (safe, but a weaker UX); the per-IP rate limit is not built; the real eval numbers pre-date the review fixes.
+
+## Phase 6: Deploy R1 to AWS Amplify Gen 2  (2026-11-19, IN PROGRESS)
+- Agent wall-clock so far: 03:55 → 07:14 elapsed. Agent work inside that: about 0:23 to the first artifacts commit (03:55 → 04:18), then the offline verification and its fix (committed 07:11). Most of the 04:18 → 07:11 gap was waiting on James (status questions and the iCloud fix) |  James's hands-on time: iCloud "Keep Downloaded" and `.env` check; the cloud gates (cost go-ahead, trail-prod, secrets, Amplify app, push) are pending
+- Prompts that drove the work:
+  1. The Phase 6 Plan was asked to split every task into "no cloud action" and "needs James's go", and to produce one batched, click-by-click gate list. That let the builders finish everything offline while James did the console work.
+  2. The builders' HARD RULES block listed every forbidden cloud command explicitly (aws mutating calls, ampx, cdk deploy, git push, Supabase CLI and MCP).
+  3. The verifier was asked to verify only what can be checked offline and to mark everything else PENDING-DEPLOY.
+- Subagents used: Plan, backend-engineer (Lambda handlers, secrets loader, deep health, search_path, export cap, Lambda safety, tutor time budget), devops-engineer (bundle, CDK, amplify.yml, scripts, CI; then the bundle fix), verifier (offline half).
+- What broke and how it was fixed:
+  - **iCloud eviction (about 04:06):** the repo is in ~/Desktop with iCloud Desktop sync on. macOS evicted six files (`dataless`), including `.git/HEAD`, so git said "not a git repository". The orchestrator rewrote HEAD (content known: 21 bytes, matching the branch ref and reflog) and restored four tracked files from git, verified with `git hash-object`. James set "Keep Downloaded" and re-materialized `.env`.
+  - **Bundle defect found by the verifier:** `cp -R backend/alembic` landed inside the installed alembic library package, so the migrate Lambda raised ImportError. The first deploy would have rolled back. Fixed with `trail_migrations/`, a structure check, and `make lambda-smoke`, which runs the migrate handler in the Lambda image twice against pgvector in public and in extensions (24af228).
+  - `asyncpg` 0.32 ships only `manylinux_2_28` wheels → the bundle platform flag changed from manylinux2014.
+- Verification evidence (offline half): bundle 132 MB / 200 MB; handlers import and behave in `public.ecr.aws/lambda/python:3.12`; CDK template checks (secrets by name only, least-privilege IAM, DLQ maxReceiveCount 3, throttling 20/40, keep-alive on / weekly off, 29 s API timeout); 92 vector tests with pgvector in `extensions`; gitleaks over 52 commits clean; 724 backend + 183 frontend tests; 38 E2E. Logs are in docs/evidence/phase-6/.
+- Eval results: none this phase (eval spend unchanged at ~$1.36 of $3).
+- Scope cuts / deviations: export capped at 5 MB with `chunks.text` dropped (no S3 job); the worker keeps one event loop per container rather than `asyncio.run` per invocation (httpx pools are loop-bound); search_path is set per transaction rather than by a startup parameter.
