@@ -2,17 +2,17 @@
 
 **Course prompt (verbatim):** *"List every feature and button in my second app that needs testing."*
 
-**Run:** 2026-11-19, 17:33–17:50 EST, local stack on `main` at `e30a247` plus the 9A fixes (BUG-028, BUG-029, BUG-030). Production (https://main.d1mof5aof6lr03.amplifyapp.com, Amplify job 3) was not changed. Read-only prod checks are marked **prod**.
+**Run:** 2026-11-19, 17:33–17:50 EST (manual rows later that evening on prod), local stack on `main` at `e30a247` plus the 9A fixes (BUG-028, BUG-029, BUG-030). Production (https://main.d1mof5aof6lr03.amplifyapp.com, Amplify job 3) was not changed. Read-only prod checks are marked **prod**.
 
 **How to read the Result column**
 - **Pass (E2E)**: a Playwright test in `frontend/e2e/` drives it in a real browser against the local test-mode stack, at both 1280 px and 390 px. Latest run: **38/38 passed** (17:44, after tonight's fixes).
 - **Pass (unit/API)**: a Vitest test (`frontend/tests/`) or pytest test (`backend/tests/`) covers it. Latest runs: **185/185 Vitest**, **726/726 pytest**.
 - **Pass (prod)**: checked tonight against the live deployment with read-only requests.
-- **Manual, not run**: needs a person (manual gate G9A.1). Not claimed as passed.
+- **Pass (manual, prod)**: James ran it by hand on the live site (manual gate G9A.1), 2026-11-19 evening.
 
 ## (a) Checklist summary
 
-| Screen / area | Rows | Pass (automated) | Pass (prod) | Manual, not run | Fail |
+| Screen / area | Rows | Pass (automated) | Pass (prod check) | Pass (manual, prod) | Fail |
 |---|---|---|---|---|---|
 | Sign-in and session | 9 | 7 | 1 | 0 | 1 (BUG-001, open) |
 | App shell and navigation | 7 | 7 | 0 | 0 | 0 |
@@ -29,7 +29,7 @@
 | Deployment (prod) | 5 | 0 | 5 | 0 | 0 |
 | **Total** | **98** | **84** | **7** | **6** | **1** |
 
-**91 of 98 rows pass with evidence. 1 fails (BUG-001, magic link, a secondary sign-in path with an open plan). 6 need a person and are listed for James's manual pass.** No Critical or High bug is open.
+**97 of 98 rows pass with evidence. 1 fails (BUG-001, magic link, a secondary sign-in path with an open plan). No rows are left untested.** No Critical or High bug is open.
 
 ## Checklist
 
@@ -79,9 +79,9 @@
 | T-ADD-08 | Over 200,000 chars | Friendly "too long" error (422) | Pass (unit) | `test_source_schemas.py::test_text_over_limit_is_too_large_error` |
 | T-ADD-09 | Private-IP / metadata URL (`http://169.254.169.254/`, `http://10.0.0.1/`) | Source fails with `fetch_blocked` | Pass (unit/API) | `backend/tests/unit/test_fetch.py` (rule 2, metadata, private_10, rebinding) |
 | T-ADD-10 | Non-http URL (`file:`, `gopher:`), URL with `user:pw@` | 422 | Pass (unit/API) | `test_fetch.py::test_rule1_scheme_userinfo_port`; BUG-013 fix |
-| T-ADD-11 | Emoji / non-English text | Saved, chunked, displayed correctly | Manual, not run | |
-| T-ADD-12 | HTML / `<script>` tags in a note | Shown as text, never executed | Manual, not run | (React escaping; no `dangerouslySetInnerHTML` in `src`, enforced by `tests/eslint-security.test.ts`) |
-| T-ADD-13 | Double-click **Add** | One source, not two | Manual, not run | (Idempotency-Key + duplicate detection make a second row unlikely; not driven in a test) |
+| T-ADD-11 | Emoji / non-English text | Saved, chunked, displayed correctly | Pass (manual, prod) | James, 2026-11-19, on the live site: emoji, Japanese, French and Russian rendered; reached Ready |
+| T-ADD-12 | HTML / `<script>` tags in a note | Shown as text, never executed | Pass (manual, prod) | James, 2026-11-19, on the live site: no alert, tags shown literally (`<script>`, `<b>`, `<img onerror>`); backed by React escaping and `tests/eslint-security.test.ts` |
+| T-ADD-13 | Double-click **Add** | One source, not two | Pass (manual, prod) | James, 2026-11-19, on the live site: one source in Library |
 
 ### Library and source detail
 | ID | Feature / button | Expected | Result | Evidence |
@@ -94,7 +94,7 @@
 | T-LIB-06 | **Delete** source → confirm / **Cancel** | Deleted; orphan concepts removed, shared ones kept | Pass (API) | `backend/tests/api/test_sources_api.py`; Phase 3 AC3.4 |
 | T-LIB-07 | Needs-input source: paste transcript, continue | Ready | Pass (E2E) | `add-source.spec.ts` YouTube flow |
 | T-LIB-08 | Another user's source id in the URL | "Source not found" (API 404) | Pass (API) | `backend/tests/api/test_isolation.py` |
-| T-LIB-09 | Failed source shows reason and a next step | Clear message | Manual, not run | |
+| T-LIB-09 | Failed source shows reason and a next step | Clear message | Pass (manual, prod) | James, 2026-11-19, on the live site: `https://example.invalid/` ended Failed with a plain-language reason |
 
 ### Concepts
 | ID | Feature / button | Expected | Result | Evidence |
@@ -169,8 +169,8 @@
 |---|---|---|---|---|
 | T-RWD-01 | 1280 px, every main flow | Usable, no overflow | Pass (E2E) | all specs, `desktop-1280` project |
 | T-RWD-02 | 390 px, every main flow | Usable, no horizontal scroll | Pass (E2E) | all specs, `mobile-390` project; BUG-017 fix |
-| T-RWD-03 | 768 px | Layout adapts | Manual, not run | |
-| T-RWD-04 | 200% zoom | Content reflows, nothing hidden | Manual, not run | |
+| T-RWD-03 | 768 px | Layout adapts | Pass (manual, prod) | James, 2026-11-19, on the live site: Today, Library, detail, Review, Tutor + citation, Settings; no horizontal scroll |
+| T-RWD-04 | 200% zoom | Content reflows, nothing hidden | Pass (manual, prod) | James, 2026-11-19, on the live site: same screens + Add dialog; vertical scroll only, all buttons reachable |
 | T-KBD-01 | Keyboard-only review session | Space / 1–4, no mouse | Pass (E2E) | `review.spec.ts` "keyboard-only session…" |
 | T-KBD-02 | Keyboard-only tutor: type, Enter, open citation, Esc | Works | Pass (E2E) | `tutor.spec.ts` |
 
@@ -183,7 +183,7 @@
 | T-DEP-04 | Foreign-origin CORS preflight refused | Pass (prod) | `Origin: https://evil.example` → 400, no ACAO |
 | T-DEP-05 | Deploy pipeline (push → Amplify → migrate → Lambdas) | Pass (prod) | Amplify job 3 SUCCEED (e30a247, 16:16–16:23) |
 
-**Manual rows for James (G9A.1), copy-paste inputs:** T-ADD-11 `Spaced repetition 🧠 — 間隔反復は記憶を強化する。 La répétition espacée.` · T-ADD-12 `<script>alert(1)</script><b>bold?</b>` · T-ADD-13 double-click **Add** on a new note · T-LIB-09 add `https://example.invalid/` · T-RWD-03 resize to 768 px · T-RWD-04 Cmd + to 200%.
+**Manual rows (G9A.1), run by James on prod, all Pass. Inputs used:** T-ADD-11 `Spaced repetition 🧠 — 間隔反復は記憶を強化する。 La répétition espacée.` · T-ADD-12 `<script>alert(1)</script><b>bold?</b>` · T-ADD-13 double-click **Add** on a new note · T-LIB-09 add `https://example.invalid/` · T-RWD-03 resize to 768 px · T-RWD-04 Cmd + to 200%.
 
 ## (b) Bugs found and fixed
 From `docs/BUGS.md`: **38 logged, 29 fixed, 9 open (0 Critical, 0 High, 3 Medium, 6 Low).** Fixed tonight (local, not deployed): **BUG-028** tutor answer ending mid-sentence, **BUG-029** no React error boundary, **BUG-030** a Vitest timing flake. The fixes with the biggest impact during the week: BUG-024 (migrate Lambda would have failed the first deploy), BUG-005/007/008 (isolation test gap, resurrected accounts, anonymous tokens), BUG-020/021 (tutor prompt injection, retrieval recall).
@@ -203,7 +203,8 @@ From `docs/SECURITY_CHECKLIST.md`: secrets (gitleaks clean over 60 commits, no t
 | **Reduced motion** | `@media (prefers-reduced-motion: reduce)` in `index.css`; spinners use `motion-safe:` | `frontend/src/index.css:115` |
 | **Keyboard-scrollable regions** | Source text preview is focusable (BUG-012, axe `scrollable-region-focusable`) | `4944d0b` |
 | **Page language** | `<html lang="en">` | `frontend/index.html` |
-| **Not yet verified** | 200% zoom and 768 px (T-RWD-03/04, manual); Map and Reports have no content to scan yet | |
+| **Zoom and tablet width** | 200% zoom and 768 px checked by hand on prod (T-RWD-03/04, Pass) | James, 2026-11-19 |
+| **Not yet verified** | Map and Reports have no content to scan yet (features deferred) | |
 
 ## (e) Eval gates (latest real runs, 2026-11-19; no new eval run tonight)
 | Gate | Target | Latest |

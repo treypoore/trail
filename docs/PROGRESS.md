@@ -21,7 +21,7 @@ The agents update this file at the end of every phase and whenever they get bloc
 | 6 Deploy R1 | ✅ deployed (Amplify job 3) | 2026-11-19 | `e30a247` (no tag yet) | Bundle 132 MB; 3 Lambdas live; deep health ok; demo video recorded on prod by James. Independent verifier pass on prod not run (deadline) |
 | 7 Map | ⏸ deferred to v1.1 | | | |
 | 8 Goals + report | ⏸ deferred to v1.1 (includes the Settings "Goal" field) | | | |
-| 9A Local test + security pass (5.4) | 🔧 docs + fixes done; manual rows and verifier pending | | | TEST_REPORT (98 rows: 91 pass, 1 fail = BUG-001, 6 manual), SECURITY_CHECKLIST (0 Critical/High open), BUGS (38: 29 fixed, 9 open); BUG-028/029/030 fixed locally, not deployed; 726 pytest + 185 vitest + 38 E2E pass |
+| 9A Local test + security pass (5.4) | 🔧 docs + fixes done; manual rows and verifier pending | | | TEST_REPORT (98 rows: 97 pass, 1 fail = BUG-001; 6 manual rows passed on prod by James), SECURITY_CHECKLIST (0 Critical/High open), BUGS (38: 29 fixed, 9 open); BUG-028/029/030 fixed locally, not deployed; 726 pytest + 185 vitest + 38 E2E pass |
 | 9 Hardening (prod items) | ⏸ deferred to v1.1 | | | |
 | 10 Release package | ⏸ deferred to v1.1 | | | |
 
@@ -74,7 +74,7 @@ Deadline mode (James, 2026-11-19):
 **Eval spend so far:** ~$1.36 of the $3.00 cap (4 ingest runs ≈ $0.41 plus 4 tutor runs ≈ $0.95). A tutor run costs ~$0.30 (tutor, embeddings and judge), more than the $0.22 first estimated.
 
 _Approve these in one pass. Unblocked work continues meanwhile._
-- [ ] **9A (2026-11-19):** run the 6 manual rows in `docs/TEST_REPORT.md` (inputs listed at the end of the checklist), about 10 minutes.
+- [x] **9A (2026-11-19):** James ran the 6 manual rows on the live site: T-ADD-11, T-ADD-12, T-ADD-13, T-LIB-09, T-RWD-03, T-RWD-04 all **Pass**.
 - [ ] **9A:** OK a tutor eval re-run (~$0.30; spend so far ~$1.36 of $3) to re-measure E1/E5 after `260bc07` and BUG-028. Not run tonight.
 - [ ] **After grading:** push the 9A fixes (BUG-028 tutor fragment, BUG-029 error boundary). Production stays at `e30a247` tonight per James.
 - [x] G1.3: **password login ✅ verified by James (2026-11-19). It is the primary path.** The magic link is a **known issue, BUG-001** (`docs/BUGS.md`): `/auth/callback` (e816760) now catches the failure, but Supabase reports "expired or already used" even when the link is clicked within a minute. James asked for no more magic-link tries tonight; the investigation moves to Phase 9A.

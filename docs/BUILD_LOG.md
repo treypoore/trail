@@ -216,4 +216,4 @@ Use the same structure every time:
 - Verification evidence: `make test-backend` 726 passed; `make test-web` 185 passed (3 consecutive runs); `make e2e` 38 passed (axe at 1280 and 390, keyboard-only review); `make lint` exit 0; gitleaks 60 commits clean; pip-audit and npm audit 0 vulnerabilities; prod read-only probes (health, headers, 401 without/forged token, CORS foreign origin refused).
 - Eval results: no new runs (tutor re-run queued for James's OK).
 - Scope cuts / deviations: no Playwright checklist specs (`e2e/checklist/`), no VIDEO_SCRIPT_5_4.md (James's video is already recorded), no BUG-001 fix (needs real emails and a prod template change), no CI E2E job change (it already exists in `ci.yml`).
-
+- **Manual gate G9A.1 (James, evening of 2026-11-19, on the live site):** T-ADD-11 (emoji/non-English), T-ADD-12 (HTML/script tags), T-ADD-13 (double-click submit), T-LIB-09 (failed-source message), T-RWD-03 (768 px), T-RWD-04 (200% zoom): all Pass. The checklist now stands at 97/98 pass, with BUG-001 the only failure.
