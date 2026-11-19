@@ -1,10 +1,17 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
+import { seedSession } from './fixtures'
+
 const SECTIONS = ['Today', 'Library', 'Review', 'Tutor', 'Map', 'Reports', 'Settings'] as const
 
 test.describe('App shell', () => {
-  test('Today shows the live API health (requires the local API on :8000)', async ({ page }) => {
+  // Every route except /login is behind auth: start each test signed in as the e2e user.
+  test.beforeEach(async ({ page }) => {
+    await seedSession(page)
+  })
+
+  test('Today shows the live API health (test-mode API on :8001)', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible()
     await expect(page.getByText('API: ok')).toBeVisible()

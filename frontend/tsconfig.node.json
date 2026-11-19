@@ -2,7 +2,7 @@
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
     "target": "es2023",
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "DOM"], // DOM: Playwright evaluate/addInitScript bodies run in the page
     "types": ["node"],
     "skipLibCheck": true,
 

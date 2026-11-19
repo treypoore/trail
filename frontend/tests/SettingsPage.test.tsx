@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
-import type { MeOut } from '@/features/settings/types'
+import type { MeOut } from '@/features/settings/api'
 
 import { fakeAuth } from './mocks/supabase'
 import { callInfo, jsonResponse, mockFetch, renderApp } from './test-utils'

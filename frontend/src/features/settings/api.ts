@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import type { DeleteMeIn, MeOut, MeUpdate } from '@/features/settings/types'
+import type { components } from '@/api/schema'
 import { apiFetch, apiFetchBlob } from '@/lib/api'
+
+/** API shapes, generated from the FastAPI OpenAPI schema (`npm run gen:api`). */
+export type MeOut = components['schemas']['MeResponse']
+export type MeUpdate = components['schemas']['MeUpdate']
+export type DeleteMeIn = components['schemas']['DeleteAccountRequest']
 
 export const meKeys = {
   all: ['me'] as const,

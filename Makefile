@@ -19,8 +19,6 @@ DOCKER := $(shell PATH="$(PATH)" command -v docker || echo docker)
 
 BACKEND  := backend
 FRONTEND := frontend
-API_HOST := 127.0.0.1
-API_PORT := 8000
 # Run backend Python with src on the path (see note above). Use from inside backend/.
 PY_RUN   := PYTHONPATH=src uv run --no-sync
 
@@ -53,24 +51,13 @@ test-backend: db-up ## pytest only (uses Docker Postgres trail_test; resets its 
 test-web: ## vitest only
 	cd $(FRONTEND) && npm test
 
-# Playwright starts (or reuses) Vite itself. The API is reused if already up (e.g. `make dev`),
-# otherwise started here in the background and stopped when the tests finish.
-e2e: ## Playwright golden-path tests against the local stack
-	@if curl -sf http://localhost:$(API_PORT)/healthz >/dev/null; then \
-	  echo "e2e: reusing the API already running on :$(API_PORT)"; \
-	  cd $(FRONTEND) && npm run e2e; \
-	else \
-	  echo "e2e: starting the API on :$(API_PORT) for this run"; \
-	  cd $(BACKEND); \
-	  $(PY_RUN) uvicorn --factory trail.main:create_app --host $(API_HOST) --port $(API_PORT) --log-level warning & \
-	  api_pid=$$!; \
-	  trap 'kill $$api_pid 2>/dev/null || true; wait $$api_pid 2>/dev/null || true' EXIT; \
-	  for _ in $$(seq 1 60); do \
-	    curl -sf http://localhost:$(API_PORT)/healthz >/dev/null && break; sleep 0.5; \
-	  done; \
-	  curl -sf http://localhost:$(API_PORT)/healthz >/dev/null || { echo "e2e: API did not start"; exit 1; }; \
-	  cd ../$(FRONTEND) && npm run e2e; \
-	fi
+# Dedicated test-mode stack, never the dev servers: Playwright starts a test-mode API on :8001
+# (ENV=test, AUTH_TEST_MODE=true, Docker trail_test migrated to head; backend/scripts/e2e_api.py)
+# and Vite on :5174 pointed at it, mints a test JWT in globalSetup, and stops both afterwards.
+# Safe to run while `make dev` is up. Do not run it at the same time as `make test-backend`, which
+# drops and re-creates the trail_test schema.
+e2e: db-up ## Playwright golden-path tests against a test-mode local stack (:8001 / :5174)
+	cd $(FRONTEND) && npm run e2e
 
 lint: ## ruff check + ruff format --check + eslint + tsc (tsc -b)
 	cd $(BACKEND) && uv run --no-sync ruff check .

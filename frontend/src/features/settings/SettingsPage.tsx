@@ -9,7 +9,13 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSignOut } from '@/features/auth/useSignOut'
-import { useExportData, useMe, useUpdateMe } from '@/features/settings/api'
+import {
+  type MeOut,
+  type MeUpdate,
+  useExportData,
+  useMe,
+  useUpdateMe,
+} from '@/features/settings/api'
 import { DeleteAccountDialog } from '@/features/settings/DeleteAccountDialog'
 import {
   browserTimeZone,
@@ -21,7 +27,6 @@ import {
   retentionToPercent,
   validateDailyLimit,
 } from '@/features/settings/preferences'
-import type { MeOut, MeUpdate } from '@/features/settings/types'
 import { ApiError } from '@/lib/api'
 
 function Section({
