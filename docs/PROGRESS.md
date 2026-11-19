@@ -3,15 +3,15 @@
 The agents update this file at the end of every phase and whenever they get blocked. James reads it first after stepping away. Keep it current and short: details go in `BUILD_LOG.md`.
 
 ## Current status
-- **Current phase:** Phase 0, in progress (build, tests and review done; review fixes and independent verification pending)
-- **Last verified:** n/a
+- **Current phase:** Phase 0 ✅ verified. Next: Phase 1 (data model, auth and account)
+- **Last verified:** Phase 0 on 2026-11-19 (verifier: AC0.1–AC0.5 PASS at a7492ee)
 - **Live URLs:** web: n/a · API: n/a
 - **Release:** R1 ☐ local · ☐ deployed  |  R2 ☐ local · ☐ deployed
 
 ## Phase checklist
 | Phase | Status | Verified on | Commit/tag | Notes |
 |---|---|---|---|---|
-| 0 Foundation | 🔄 in progress | | | |
+| 0 Foundation | ✅ | 2026-11-19 | `phase-0` | 48 backend + 22 frontend tests, 10 E2E; Tailwind v4 (no tailwind.config.ts); `tsc -b` type-check |
 | 1 Data + auth | ☐ | | | |
 | 2 Ingestion | ☐ | | | |
 | 3 Concepts | ☐ | | | |
