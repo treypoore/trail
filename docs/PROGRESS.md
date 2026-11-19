@@ -6,7 +6,7 @@ The agents update this file at the end of every phase and whenever they get bloc
 - **Mode:** DEADLINE MODE (James, 2026-11-19). 5.3, 5.4 and 6.2 are due 2026-11-19 22:00. Run order: 1 → 2 → 3 → 4 → 5 → 6 → 9A. Phases 7, 8, 9 and 10 are deferred to v1.1.
 - **Current phase:** Phase 5 ✅ verified. **R1 feature-complete locally** (login → add → ready → review → tutor with citation). Phase 6 in progress: deploy artifacts built and verified offline (d806771, fix 24af228); waiting on James's cloud gates
 - **Last verified:** Phase 5 on 2026-11-19 (verifier: AC5.1–AC5.6 PASS at 260bc07, plus the R1 local checkpoint). Before that, Phase 4 (AC4.1–AC4.6 PASS at a8c459c) and Phase 3 (AC3.1–AC3.5 PASS at 7de44fb) and Phase 2 (AC2.1–AC2.7 PASS at 4944d0b) and Phase 1 on 2026-11-19 (verifier: AC1.1, 1.2, 1.3, 1.5 PASS and AC1.4 Playwright PASS at 4ceeb4d; the G1.3 manual login is pending)
-- **Live URLs:** web: n/a · API: n/a
+- **Live URLs:** web: https://main.d1mof5aof6lr03.amplifyapp.com (first deploy in progress) · API: from `amplify_outputs.json` `custom.apiUrl` after deploy
 - **Release:** R1 ✅ local · ☐ deployed  |  R2 ☐ local · ☐ deployed
 
 ## Phase checklist
@@ -65,6 +65,7 @@ Deadline mode (James, 2026-11-19):
 ## Approvals queued for James
 - [x] **G6.1, Phase 6 resource plan and cost approved by James (2026-11-19, about 07:15): about $1–5/month AWS plus provider pay-as-you-go, capped by `LLM_DAILY_BUDGET_USD`.** This approves the cost only. `git push`, the `supabase`/AWS commands and the secrets script remain gated on their own steps.
 - [x] **Secrets stored by James in `trail/prod/app` (us-east-2) via `scripts/put_secrets.sh` (2026-11-19).** Agents never saw the values.
+- [x] **Amplify app created by James:** app ID `d1mof5aof6lr03`, URL https://main.d1mof5aof6lr03.amplifyapp.com, rewrite rule added, Supabase Site URL set. **First push approved by James ("push") and done 2026-11-19 09:05** (`2c980ba..56f594d`, plus tags phase-1..phase-5).
 **Standing approvals (James, 2026-11-19):**
 - Every `make eval` run in Phases 3, 4 and 5 is pre-approved. **Stop and tell James if cumulative eval spend passes $3.** Spend is tracked below and summed from `app.llm_calls.cost_usd_est` for eval runs.
 - All other Phase 3–5 work is approved.
