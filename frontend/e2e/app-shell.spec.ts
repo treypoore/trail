@@ -23,7 +23,11 @@ test.describe('App shell', () => {
 
   test('every section is reachable from the navigation', async ({ page, isMobile }) => {
     await page.goto('/')
-    const nav = page.getByRole('navigation', { name: 'Primary' }).locator('visible=true')
+    // Pick the nav by viewport, not by computed visibility: `visible=true` matches BOTH the sidebar
+    // and the bottom bar whenever the stylesheet has not been applied yet (a strict-mode violation).
+    const nav = isMobile
+      ? page.locator('nav[aria-label="Primary"]:not(aside *)')
+      : page.locator('aside nav[aria-label="Primary"]')
 
     for (const label of SECTIONS) {
       const inMore = isMobile && ['Map', 'Reports', 'Settings'].includes(label)

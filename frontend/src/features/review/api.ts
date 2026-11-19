@@ -2,15 +2,23 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { apiFetch } from '@/lib/api'
 
-import type {
-  CardPatch,
-  QueueFilters,
-  Rating,
-  ReviewCard,
-  ReviewQueue,
-  ReviewResult,
-  ReviewStats,
-} from './types'
+import type { components } from '@/api/schema'
+
+/** API shapes, generated from the FastAPI OpenAPI schema (`npm run gen:api`). */
+export type ReviewCard = components['schemas']['CardOut']
+export type QueueItem = components['schemas']['QueueItem']
+export type ReviewQueue = components['schemas']['QueueResponse']
+export type ReviewResult = components['schemas']['ReviewResponse']
+export type ReviewStats = components['schemas']['ReviewStats']
+export type CardPatch = components['schemas']['CardPatch']
+export type Rating = 1 | 2 | 3 | 4
+export type RatingName = keyof components['schemas']['RatingPreview']
+
+export interface QueueFilters {
+  limit?: number
+  concept_id?: string | null
+  source_id?: string | null
+}
 
 export const reviewKeys = {
   all: ['review'] as const,

@@ -14,7 +14,7 @@ import { useChunk } from '@/features/sources/api'
 
 interface Props {
   sourceId: string
-  chunkId: string
+  chunkId: string | null
   quote: string
   sourceTitle: string | null
 }
@@ -22,8 +22,10 @@ interface Props {
 /** "Show in source": a sheet that fetches the chunk and highlights the evidence quote. */
 export function SourceTextSheet({ sourceId, chunkId, quote, sourceTitle }: Props) {
   const [open, setOpen] = useState(false)
-  const chunk = useChunk(sourceId, chunkId, open)
+  const chunk = useChunk(sourceId, chunkId ?? '', open && chunkId !== null)
   const split = chunk.data ? splitAtQuote(chunk.data.text, quote) : null
+
+  if (!chunkId) return null
 
   return (
     <>

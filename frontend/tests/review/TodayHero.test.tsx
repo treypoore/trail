@@ -5,7 +5,7 @@ import { page } from '../sources/fixtures'
 import { jsonResponse, renderApp, routeFetch } from '../test-utils'
 import { makeStats } from './fixtures'
 
-import type { ReviewStats } from '@/features/review/types'
+import type { ReviewStats } from '@/features/review/api'
 
 function setup(stats: () => Response) {
   routeFetch({

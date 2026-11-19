@@ -4,15 +4,18 @@ import { ErrorState } from '@/components/ErrorState'
 import { PageHeader } from '@/components/PageHeader'
 import { Skeleton } from '@/components/ui/skeleton'
 
-import { useReviewQueue, useReviewStats } from './api'
+import { useReviewQueue } from './api'
 import { ReviewSession } from './ReviewSession'
 
 export function ReviewPage() {
   const [params] = useSearchParams()
   const conceptId = params.get('concept_id')
   const sourceId = params.get('source_id')
-  const queue = useReviewQueue({ limit: 20, concept_id: conceptId, source_id: sourceId })
-  const stats = useReviewStats()
+  // `?limit=` sizes the session (default 20), e.g. a quick 5-card round.
+  const limitParam = Number(params.get('limit'))
+  const limit =
+    Number.isInteger(limitParam) && limitParam >= 1 && limitParam <= 50 ? limitParam : 20
+  const queue = useReviewQueue({ limit, concept_id: conceptId, source_id: sourceId })
 
   let body
   if (queue.isPending) {
@@ -45,7 +48,7 @@ export function ReviewPage() {
         // A fresh snapshot (initial load, "Review more") starts a fresh session.
         key={queue.dataUpdatedAt}
         initialItems={queue.data.items}
-        stats={stats.data}
+        nextDue={queue.data.next_due}
         filtered={Boolean(conceptId || sourceId)}
         onReviewMore={() => void queue.refetch()}
       />

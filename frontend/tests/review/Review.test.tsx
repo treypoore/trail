@@ -18,7 +18,7 @@ function setup(
   path = '/review',
 ) {
   const fetchMock = routeFetch({
-    'GET /api/v1/review/queue': () => jsonResponse({ items }),
+    'GET /api/v1/review/queue': () => jsonResponse({ items, next_due: null }),
     'GET /api/v1/review/stats': () => jsonResponse(makeStats()),
     'POST /api/v1/review/card-1': () => jsonResponse(result(1)),
     'POST /api/v1/review/card-2': () => jsonResponse(result(2)),
@@ -167,6 +167,30 @@ describe('Review screen', () => {
     expect(screen.getByRole('link', { name: /back to today/i })).toBeVisible()
   })
 
+  it('uses next_due on the caught-up screen', async () => {
+    const soon = new Date(Date.now() + 3 * 3_600_000).toISOString()
+    setup([], { 'GET /api/v1/review/queue': () => jsonResponse({ items: [], next_due: soon }) })
+    expect(await screen.findByText(/Next card due in 3 h/)).toBeVisible()
+  })
+
+  it('skips a card that was suspended elsewhere (409) instead of rolling back', async () => {
+    setup([makeItem(1), makeItem(2)], {
+      'POST /api/v1/review/card-1': () => jsonResponse(err('card_suspended'), 409),
+    })
+    await screen.findByText('Question 1?')
+    await user.keyboard(' ')
+    await user.keyboard('3')
+    expect(await screen.findByText('Question 2?')).toBeVisible()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/suspended/i)
+  })
+
+  it('hides "Show in source" when the card has no chunk', async () => {
+    setup([makeItem(1, { chunk_id: null })])
+    await user.click(await screen.findByRole('button', { name: /show answer/i }))
+    await screen.findByText('Answer 1')
+    expect(screen.queryByRole('button', { name: 'Show in source' })).not.toBeInTheDocument()
+  })
+
   it('shows an error with retry when the queue fails to load', async () => {
     let n = 0
     setup([makeItem(1)], {
@@ -174,7 +198,7 @@ describe('Review screen', () => {
         n += 1
         return n === 1
           ? jsonResponse(err('internal_error'), 500)
-          : jsonResponse({ items: [makeItem(1)] })
+          : jsonResponse({ items: [makeItem(1)], next_due: null })
       },
     })
     await user.click(await screen.findByRole('button', { name: /try again/i }))
@@ -202,14 +226,15 @@ describe('Review screen', () => {
 
     it('suspends a card and moves on', async () => {
       const { fetchMock } = setup([makeItem(1), makeItem(2)], {
-        'PATCH /api/v1/cards/card-1': () => jsonResponse({ ...makeItem(1).card, suspended: true }),
+        'PATCH /api/v1/cards/card-1': () =>
+          jsonResponse({ ...makeItem(1).card, status: 'suspended' }),
       })
       await screen.findByText('Question 1?')
       await user.click(screen.getByRole('button', { name: 'Card options' }))
       await user.click(await screen.findByRole('menuitem', { name: 'Suspend' }))
       expect(await screen.findByText('Question 2?')).toBeVisible()
       expect(requestsOf(fetchMock).find((r) => r.method === 'PATCH')!.body).toEqual({
-        suspended: true,
+        status: 'suspended',
       })
     })
 

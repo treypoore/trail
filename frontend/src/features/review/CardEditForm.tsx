@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 
-import type { CardPatch, ReviewCard } from './types'
+import type { CardPatch, ReviewCard } from './api'
 
 interface Props {
   card: ReviewCard

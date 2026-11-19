@@ -181,10 +181,142 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/review/queue': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Queue */
+    get: operations['get_queue_api_v1_review_queue_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/review/stats': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Stats */
+    get: operations['get_stats_api_v1_review_stats_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/review/{card_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Submit Review */
+    post: operations['submit_review_api_v1_review__card_id__post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/cards/{card_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Delete Card */
+    delete: operations['delete_card_api_v1_cards__card_id__delete']
+    options?: never
+    head?: never
+    /** Patch Card */
+    patch: operations['patch_card_api_v1_cards__card_id__patch']
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    /** CardOut */
+    CardOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /**
+       * Type
+       * @enum {string}
+       */
+      type: 'recall' | 'mcq'
+      /** Front */
+      front: string
+      /** Back */
+      back: string
+      /** Explanation */
+      explanation: string | null
+      /** Evidence Quote */
+      evidence_quote: string
+      /**
+       * Source Id
+       * Format: uuid
+       */
+      source_id: string
+      /** Source Title */
+      source_title: string | null
+      /** Chunk Id */
+      chunk_id: string | null
+      /** Concept Id */
+      concept_id: string | null
+      /** Concept Name */
+      concept_name: string | null
+      status: components['schemas']['CardStatus']
+      /** User Edited */
+      user_edited: boolean
+      /**
+       * State
+       * @enum {string}
+       */
+      state: 'new' | 'learning' | 'review' | 'relearning'
+      /**
+       * Due
+       * Format: date-time
+       */
+      due: string
+    }
+    /** CardPatch */
+    CardPatch: {
+      /** Front */
+      front?: string | null
+      /** Back */
+      back?: string | null
+      /** Explanation */
+      explanation?: string | null
+      /** Status */
+      status?: ('active' | 'suspended') | null
+    }
+    /**
+     * CardStatus
+     * @enum {string}
+     */
+    CardStatus: 'active' | 'suspended' | 'deleted'
     /** ChunkOut */
     ChunkOut: {
       /**
@@ -207,6 +339,26 @@ export interface components {
       start_char: number
       /** End Char */
       end_char: number
+    }
+    /** ConceptCard */
+    ConceptCard: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Front */
+      front: string
+      /**
+       * Due
+       * Format: date-time
+       */
+      due: string
+      /**
+       * State
+       * @enum {string}
+       */
+      state: 'new' | 'learning' | 'review' | 'relearning'
     }
     /** ConceptDetail */
     ConceptDetail: {
@@ -239,9 +391,7 @@ export interface components {
       /** Related */
       related?: components['schemas']['ConceptSummary'][]
       /** Cards */
-      cards?: {
-        [key: string]: unknown
-      }[]
+      cards?: components['schemas']['ConceptCard'][]
       status: components['schemas']['ConceptStatus']
     }
     /** ConceptList */
@@ -346,6 +496,16 @@ export interface components {
        */
       status: 'ok'
     }
+    /** IntervalPreview */
+    IntervalPreview: {
+      /**
+       * Due
+       * Format: date-time
+       */
+      due: string
+      /** Interval Text */
+      interval_text: string
+    }
     /** MeResponse */
     MeResponse: {
       /**
@@ -404,6 +564,25 @@ export interface components {
        */
       into_id: string
     }
+    /** QueueItem */
+    QueueItem: {
+      card: components['schemas']['CardOut']
+      preview: components['schemas']['RatingPreview']
+    }
+    /** QueueResponse */
+    QueueResponse: {
+      /** Items */
+      items: components['schemas']['QueueItem'][]
+      /** Next Due */
+      next_due: string | null
+    }
+    /** RatingPreview */
+    RatingPreview: {
+      again: components['schemas']['IntervalPreview']
+      hard: components['schemas']['IntervalPreview']
+      good: components['schemas']['IntervalPreview']
+      easy: components['schemas']['IntervalPreview']
+    }
     /** RetrySourceResponse */
     RetrySourceResponse: {
       source: components['schemas']['SourceOut']
@@ -412,6 +591,39 @@ export interface components {
        * Format: uuid
        */
       job_id: string
+    }
+    /** ReviewRequest */
+    ReviewRequest: {
+      /** Rating */
+      rating: number
+      /** Duration Ms */
+      duration_ms?: number | null
+    }
+    /** ReviewResponse */
+    ReviewResponse: {
+      /**
+       * Due
+       * Format: date-time
+       */
+      due: string
+      /** Interval Text */
+      interval_text: string
+      card: components['schemas']['CardOut']
+    }
+    /** ReviewStats */
+    ReviewStats: {
+      /** Due Today */
+      due_today: number
+      /** New Available */
+      new_available: number
+      /** Reviews 7D */
+      reviews_7d: number
+      /** Recall Rate 7D */
+      recall_rate_7d: number | null
+      /** Streak */
+      streak: number
+      /** Streak Days */
+      streak_days: boolean[]
     }
     /**
      * SourceCreate
@@ -1342,6 +1554,250 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ConceptDetail']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  get_queue_api_v1_review_queue_get: {
+    parameters: {
+      query?: {
+        limit?: number
+        concept_id?: string | null
+        source_id?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['QueueResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  get_stats_api_v1_review_stats_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReviewStats']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  submit_review_api_v1_review__card_id__post: {
+    parameters: {
+      query?: never
+      header?: {
+        'Idempotency-Key'?: string | null
+      }
+      path: {
+        card_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReviewRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReviewResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  delete_card_api_v1_cards__card_id__delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        card_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  patch_card_api_v1_cards__card_id__patch: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        card_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CardPatch']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CardOut']
         }
       }
       /** @description Unauthorized */

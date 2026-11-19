@@ -19,11 +19,21 @@ import { ApiError } from '@/lib/api'
 import { useQueryClient } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
 
-import { reviewKeys, useDeleteCard, useSubmitReview, useUpdateCard } from './api'
+import {
+  reviewKeys,
+  useDeleteCard,
+  useSubmitReview,
+  useUpdateCard,
+  type CardPatch,
+  type QueueItem,
+  type Rating,
+  type RatingName,
+} from './api'
 import { CardEditForm } from './CardEditForm'
 import { CardMenu } from './CardMenu'
 import { SourceTextSheet } from './SourceTextSheet'
-import type { CardPatch, QueueItem, Rating, ReviewStats } from './types'
+
+const RATING_NAME: Record<Rating, RatingName> = { 1: 'again', 2: 'hard', 3: 'good', 4: 'easy' }
 
 const RATINGS: { value: Rating; label: string }[] = [
   { value: 1, label: 'Again' },
@@ -60,7 +70,7 @@ function errorMessage(err: unknown, fallback: string): string {
 
 interface Props {
   initialItems: QueueItem[]
-  stats?: ReviewStats & { next_due?: string | null }
+  nextDue: string | null
   filtered: boolean
   onReviewMore: () => void
 }
@@ -74,7 +84,7 @@ interface Props {
  *
  * `duration_ms` is measured from when the card was presented to when it was rated.
  */
-export function ReviewSession({ initialItems, stats, filtered, onReviewMore }: Props) {
+export function ReviewSession({ initialItems, nextDue, filtered, onReviewMore }: Props) {
   const qc = useQueryClient()
   const [items, setItems] = useState(initialItems)
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({})
@@ -129,7 +139,7 @@ export function ReviewSession({ initialItems, stats, filtered, onReviewMore }: P
         key = crypto.randomUUID()
         keys.current.set(id, key)
       }
-      const preview = current.previews[String(rating) as '1' | '2' | '3' | '4']
+      const preview = current.preview[RATING_NAME[rating]]
       setRateError(null)
       setOutcomes((o) => ({
         ...o,
@@ -151,6 +161,17 @@ export function ReviewSession({ initialItems, stats, filtered, onReviewMore }: P
           void qc.invalidateQueries({ queryKey: reviewKeys.stats() })
         })
         .catch((err: unknown) => {
+          if (err instanceof ApiError && err.status === 409) {
+            // The card was suspended elsewhere: drop it and move on.
+            keys.current.delete(id)
+            setOutcomes((o) => {
+              const { [id]: _gone, ...rest } = o
+              return rest
+            })
+            setItems((list) => list.filter((i) => i.card.id !== id))
+            setRateError('That card was suspended, so it was skipped.')
+            return
+          }
           setOutcomes((o) => {
             const { [id]: _removed, ...rest } = o
             return rest
@@ -211,7 +232,7 @@ export function ReviewSession({ initialItems, stats, filtered, onReviewMore }: P
     const id = current.card.id
     setCardError(null)
     updateCard.mutate(
-      { id, patch: { suspended: true } },
+      { id, patch: { status: 'suspended' } },
       {
         onSuccess: () => removeCard(id),
         onError: (err) => setCardError(errorMessage(err, "Couldn't suspend this card.")),
@@ -238,20 +259,23 @@ export function ReviewSession({ initialItems, stats, filtered, onReviewMore }: P
   const total = items.length
 
   if (!current) {
-    if (done === 0) return <CaughtUp stats={stats} filtered={filtered} />
+    if (done === 0) return <CaughtUp nextDue={nextDue} filtered={filtered} />
     return <Summary outcomes={Object.values(outcomes)} onReviewMore={onReviewMore} />
   }
 
-  const { card, previews, is_new } = current
+  const { card, preview } = current
+  const isNew = card.state === 'new'
 
   return (
-    <div className="mx-auto grid max-w-2xl gap-4">
-      <div className="grid gap-2">
+    <div className="mx-auto grid max-w-2xl grid-cols-1 gap-4">
+      <div className="grid grid-cols-1 gap-2">
         <div className="flex items-baseline justify-between text-sm text-muted-foreground">
           <span aria-live="polite">
             Card {Math.min(done + 1, total)} of {total}
           </span>
-          {card.concept_name ? <span className="truncate pl-3">{card.concept_name}</span> : null}
+          {card.concept_name ? (
+            <span className="min-w-0 truncate pl-3">{card.concept_name}</span>
+          ) : null}
         </div>
         <div
           role="progressbar"
@@ -277,7 +301,7 @@ export function ReviewSession({ initialItems, stats, filtered, onReviewMore }: P
         <div className="mb-4 flex items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <AiBadge label="AI-generated" />
-            {is_new ? <span className="font-medium text-foreground">New</span> : null}
+            {isNew ? <span className="font-medium text-foreground">New</span> : null}
             <Link
               to={`/library/${card.source_id}`}
               target="_blank"
@@ -311,20 +335,22 @@ export function ReviewSession({ initialItems, stats, filtered, onReviewMore }: P
           />
         ) : (
           <>
-            <h2 className="text-xl leading-snug font-semibold break-words sm:text-2xl">
+            <h2 className="text-xl leading-snug font-semibold [overflow-wrap:anywhere] sm:text-2xl">
               {card.front}
             </h2>
             <div aria-live="polite" className="mt-6 grid gap-4">
               {revealed ? (
                 <>
-                  <p className="border-t pt-5 text-lg leading-relaxed break-words">{card.back}</p>
+                  <p className="border-t pt-5 text-lg leading-relaxed [overflow-wrap:anywhere]">
+                    {card.back}
+                  </p>
                   {card.explanation ? (
-                    <p className="text-sm leading-relaxed break-words text-muted-foreground">
+                    <p className="text-sm leading-relaxed [overflow-wrap:anywhere] text-muted-foreground">
                       {card.explanation}
                     </p>
                   ) : null}
                   <figure className="grid gap-1 rounded-lg bg-muted/50 p-3">
-                    <blockquote className="border-l-2 border-primary/50 pl-3 text-sm leading-relaxed break-words italic">
+                    <blockquote className="border-l-2 border-primary/50 pl-3 text-sm leading-relaxed [overflow-wrap:anywhere] italic">
                       “{card.evidence_quote}”
                     </blockquote>
                     <figcaption className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -383,11 +409,11 @@ export function ReviewSession({ initialItems, stats, filtered, onReviewMore }: P
                 <span
                   className={cn('text-xs font-normal', value === 3 ? '' : 'text-muted-foreground')}
                 >
-                  {previews[String(value) as '1' | '2' | '3' | '4'].interval_text}
+                  {preview[RATING_NAME[value]].interval_text}
                 </span>
                 <span className="sr-only">
                   {' '}
-                  next review in {previews[String(value) as '1' | '2' | '3' | '4'].interval_text}
+                  next review in {preview[RATING_NAME[value]].interval_text}
                 </span>
               </Button>
             ))}
@@ -437,14 +463,8 @@ export function ReviewSession({ initialItems, stats, filtered, onReviewMore }: P
   )
 }
 
-function CaughtUp({
-  stats,
-  filtered,
-}: {
-  stats?: { next_due?: string | null }
-  filtered: boolean
-}) {
-  const next = stats?.next_due ? new Date(stats.next_due) : null
+function CaughtUp({ nextDue, filtered }: { nextDue: string | null; filtered: boolean }) {
+  const next = nextDue ? new Date(nextDue) : null
   const nextText = next && !Number.isNaN(next.getTime()) ? formatNextDue(next) : null
   return (
     <EmptyState

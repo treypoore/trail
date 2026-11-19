@@ -1,9 +1,10 @@
-import type { QueueItem, ReviewStats } from '@/features/review/types'
+import type { QueueItem, ReviewStats } from '@/features/review/api'
 
 export function makeItem(n: number, overrides: Partial<QueueItem['card']> = {}): QueueItem {
   return {
     card: {
       id: `card-${n}`,
+      type: 'recall',
       front: `Question ${n}?`,
       back: `Answer ${n}`,
       explanation: `Because ${n}`,
@@ -13,16 +14,18 @@ export function makeItem(n: number, overrides: Partial<QueueItem['card']> = {}):
       chunk_id: `ch-${n}`,
       concept_id: 'c-1',
       concept_name: 'Spaced repetition',
-      suspended: false,
+      status: 'active',
+      user_edited: false,
+      state: n === 1 ? 'new' : 'review',
+      due: '2026-11-19T10:00:00Z',
       ...overrides,
     },
-    previews: {
-      '1': { due: '2026-11-19T10:10:00Z', interval_text: '10 min' },
-      '2': { due: '2026-11-20T10:00:00Z', interval_text: '1 d' },
-      '3': { due: '2026-11-22T10:00:00Z', interval_text: '3 d' },
-      '4': { due: '2026-11-26T10:00:00Z', interval_text: '7 d' },
+    preview: {
+      again: { due: '2026-11-19T10:10:00Z', interval_text: '10 min' },
+      hard: { due: '2026-11-20T10:00:00Z', interval_text: '1 d' },
+      good: { due: '2026-11-22T10:00:00Z', interval_text: '3 d' },
+      easy: { due: '2026-11-26T10:00:00Z', interval_text: '7 d' },
     },
-    is_new: n === 1,
   }
 }
 
