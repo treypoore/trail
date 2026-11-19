@@ -1,4 +1,4 @@
-import type { TutorScope } from './types'
+import type { TutorScope } from './api'
 
 /** Parses `?scope=source:<id>` / `concept:<id>` / `all`; anything else falls back to all sources. */
 export function parseScope(value: string | null): TutorScope {

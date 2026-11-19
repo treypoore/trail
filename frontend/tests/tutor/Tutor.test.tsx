@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
-import type { MessageOut, ThreadOut } from '@/features/tutor/types'
+import type { MessageOut, ThreadOut } from '@/features/tutor/api'
 import { parseScope } from '@/features/tutor/scope'
 
 import { err, makeConceptDetail } from '../concepts/fixtures'
@@ -39,8 +39,8 @@ const userMsg: MessageOut = {
   id: 'm-1',
   role: 'user',
   content: 'What is spacing?',
-  segments: [],
-  grounded: true,
+  segments: null,
+  grounded: null,
   partial: false,
   created_at: '2026-11-18T15:00:30Z',
 }

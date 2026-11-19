@@ -13,7 +13,7 @@ refuses to start unless that database's name contains "test". Auth is test mode
 The local job worker runs in the same process (``asyncio.gather`` with ``uvicorn.Server.serve``)
 against the same test database, so a created source walks through to ``ready``. AI is forced to
 the deterministic fakes (``AI_FAKE``), YouTube fetching is off, and the daily source limit is
-high, because ``trail_test`` persists across e2e runs.
+high (as is the daily tutor limit), because ``trail_test`` persists across e2e runs.
 
 Process env read: ENV (must be "test"), TEST_DATABASE_URL, SUPABASE_URL, CORS_ORIGINS.
 """
@@ -34,6 +34,7 @@ from trail.config import Settings
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_CORS = "http://localhost:5174,http://127.0.0.1:5174"
 E2E_SOURCE_LIMIT = 100_000
+E2E_TUTOR_LIMIT = 100_000
 
 
 class UnsafeE2EConfigError(RuntimeError):
@@ -59,6 +60,7 @@ def build_settings(environ: dict[str, str] | None = None) -> Settings:
         ai_fake=True,
         enable_yt_fetch=False,
         limit_sources_day=E2E_SOURCE_LIMIT,
+        limit_tutor_day=E2E_TUTOR_LIMIT,
         queue_backend="postgres",
         database_url_worker="",
     )

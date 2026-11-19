@@ -17,7 +17,7 @@ import { useDebouncedValue } from '@/features/sources/useDebouncedValue'
 import { useCreateThread, useThreads } from './api'
 import { parseScope, scopeKind } from './scope'
 import { ConceptScope, SourceScope } from './ThreadPage'
-import type { TutorScope } from './types'
+import type { TutorScope } from './api'
 
 function NewChat({ initial }: { initial: TutorScope }) {
   const [scope, setScope] = useState<TutorScope>(initial)

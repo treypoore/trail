@@ -15,7 +15,7 @@ import { CitationDrawer } from './CitationDrawer'
 import { Composer } from './Composer'
 import { tutorFailure } from './errors'
 import { AssistantMessage, TypingIndicator, UserBubble } from './Messages'
-import type { Citation, TutorScope } from './types'
+import type { Citation, TutorScope } from './api'
 
 export function ScopeLabel({ scope }: { scope: TutorScope }) {
   if (scope.type === 'source') return <SourceScope id={scope.id} />
@@ -169,7 +169,7 @@ export function ThreadPage() {
           sourceId={active.citation.source_id}
           chunkId={active.citation.chunk_id}
           citedText={active.citation.cited_text}
-          sourceTitle={active.citation.source_title}
+          sourceTitle={active.citation.source_title ?? null}
           returnFocusRef={triggerRef}
         />
       ) : null}

@@ -250,10 +250,70 @@ export interface paths {
     patch: operations['patch_card_api_v1_cards__card_id__patch']
     trace?: never
   }
+  '/api/v1/tutor/threads': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Threads */
+    get: operations['list_threads_api_v1_tutor_threads_get']
+    put?: never
+    /** Create Thread */
+    post: operations['create_thread_api_v1_tutor_threads_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tutor/threads/{thread_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Thread */
+    get: operations['get_thread_api_v1_tutor_threads__thread_id__get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tutor/threads/{thread_id}/messages': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Message */
+    post: operations['post_message_api_v1_tutor_threads__thread_id__messages_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    /** AllScope */
+    AllScope: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'all'
+    }
     /** CardOut */
     CardOut: {
       /**
@@ -340,6 +400,25 @@ export interface components {
       /** End Char */
       end_char: number
     }
+    /** CitationOut */
+    CitationOut: {
+      /** N */
+      n: number
+      /**
+       * Chunk Id
+       * Format: uuid
+       */
+      chunk_id: string
+      /**
+       * Source Id
+       * Format: uuid
+       */
+      source_id: string
+      /** Source Title */
+      source_title?: string | null
+      /** Cited Text */
+      cited_text: string
+    }
     /** ConceptCard */
     ConceptCard: {
       /**
@@ -407,6 +486,19 @@ export interface components {
       name?: string | null
       /** Definition */
       definition?: string | null
+    }
+    /** ConceptScope */
+    ConceptScope: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'concept'
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
     }
     /**
      * ConceptStatus
@@ -564,6 +656,40 @@ export interface components {
        */
       into_id: string
     }
+    /** MessageCreate */
+    MessageCreate: {
+      /** Question */
+      question: string
+    }
+    /** MessageOut */
+    MessageOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /**
+       * Role
+       * @enum {string}
+       */
+      role: 'user' | 'assistant'
+      /** Content */
+      content: string
+      /** Segments */
+      segments?: components['schemas']['SegmentOut'][] | null
+      /** Grounded */
+      grounded?: boolean | null
+      /**
+       * Partial
+       * @default false
+       */
+      partial: boolean
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+    }
     /** QueueItem */
     QueueItem: {
       card: components['schemas']['CardOut']
@@ -624,6 +750,13 @@ export interface components {
       streak: number
       /** Streak Days */
       streak_days: boolean[]
+    }
+    /** SegmentOut */
+    SegmentOut: {
+      /** Text */
+      text: string
+      /** Citations */
+      citations?: components['schemas']['CitationOut'][]
     }
     /**
      * SourceCreate
@@ -741,6 +874,19 @@ export interface components {
        */
       text?: string | null
     }
+    /** SourceScope */
+    SourceScope: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'source'
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+    }
     /**
      * SourceStatus
      * @enum {string}
@@ -756,6 +902,45 @@ export interface components {
       | 'ready'
       | 'needs_input'
       | 'failed'
+    /** ThreadCreate */
+    ThreadCreate: {
+      /** Scope */
+      scope?:
+        | components['schemas']['AllScope']
+        | components['schemas']['SourceScope']
+        | components['schemas']['ConceptScope']
+    }
+    /** ThreadDetail */
+    ThreadDetail: {
+      thread: components['schemas']['ThreadOut']
+      /** Messages */
+      messages: components['schemas']['MessageOut'][]
+    }
+    /** ThreadList */
+    ThreadList: {
+      /** Items */
+      items: components['schemas']['ThreadOut'][]
+    }
+    /** ThreadOut */
+    ThreadOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Title */
+      title: string | null
+      /** Scope */
+      scope:
+        | components['schemas']['AllScope']
+        | components['schemas']['SourceScope']
+        | components['schemas']['ConceptScope']
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+    }
   }
   responses: never
   parameters: never
@@ -1820,6 +2005,215 @@ export interface operations {
       }
       /** @description Unprocessable Entity */
       422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  list_threads_api_v1_tutor_threads_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ThreadList']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  create_thread_api_v1_tutor_threads_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ThreadCreate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ThreadOut']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  get_thread_api_v1_tutor_threads__thread_id__get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        thread_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ThreadDetail']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  post_message_api_v1_tutor_threads__thread_id__messages_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        thread_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MessageCreate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MessageOut']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
         headers: {
           [name: string]: unknown
         }

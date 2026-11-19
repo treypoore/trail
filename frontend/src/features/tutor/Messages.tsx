@@ -4,7 +4,7 @@ import { AiBadge } from '@/components/AiBadge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-import type { Citation, MessageOut } from './types'
+import type { Citation, MessageOut } from './api'
 
 interface MessageProps {
   message: MessageOut
@@ -66,14 +66,14 @@ export function AssistantMessage({ message, onCite }: MessageProps) {
         <div>
           <AiBadge />
         </div>
-        {message.grounded ? (
+        {message.grounded !== false ? (
           <>
             <p className="text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {message.segments.length > 0
-                ? message.segments.map((segment, i) => (
+              {(message.segments?.length ?? 0) > 0
+                ? message.segments?.map((segment, i) => (
                     <span key={i}>
                       {segment.text}
-                      {segment.citations.map((citation) => (
+                      {(segment.citations ?? []).map((citation) => (
                         <CitationChip key={citation.n} citation={citation} onCite={onCite} />
                       ))}
                     </span>

@@ -1,8 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import type { components } from '@/api/schema'
 import { apiFetch, ApiError } from '@/lib/api'
 
-import type { MessageOut, ThreadDetail, ThreadList, ThreadOut, TutorScope } from './types'
+/** API shapes, generated from the FastAPI OpenAPI schema (`npm run gen:api`). */
+export type ThreadOut = components['schemas']['ThreadOut']
+export type ThreadDetail = components['schemas']['ThreadDetail']
+export type ThreadList = components['schemas']['ThreadList']
+export type MessageOut = components['schemas']['MessageOut']
+export type Segment = components['schemas']['SegmentOut']
+export type Citation = components['schemas']['CitationOut']
+export type TutorScope = ThreadOut['scope']
 
 export const tutorKeys = {
   all: ['tutor'] as const,
@@ -16,9 +24,8 @@ export const MAX_QUESTION_CHARS = 1000
 export function useThreads() {
   return useQuery({
     queryKey: tutorKeys.lists(),
-    queryFn: ({ signal }) =>
-      apiFetch<ThreadList | ThreadOut[]>('/api/v1/tutor/threads', { signal }),
-    select: (data): ThreadOut[] => (Array.isArray(data) ? data : data.items),
+    queryFn: ({ signal }) => apiFetch<ThreadList>('/api/v1/tutor/threads', { signal }),
+    select: (data) => data.items,
   })
 }
 
@@ -63,8 +70,8 @@ export function useAsk(threadId: string) {
           id: `optimistic-${Date.now()}`,
           role: 'user',
           content: question,
-          segments: [],
-          grounded: true,
+          segments: null,
+          grounded: null,
           partial: false,
           created_at: new Date().toISOString(),
         }
