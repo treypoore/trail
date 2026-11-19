@@ -7,7 +7,10 @@ from trail.config import ENV_FILE, REPO_ROOT, Settings
 from trail.main import UnsafeConfigError, create_app
 
 
-def test_defaults_boot_without_env_file() -> None:
+def test_defaults_boot_without_env_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Simulate a clean clone: no .env file AND no process env (CI sets ENV=test).
+    for name in Settings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
     s = Settings(_env_file=None)
     assert s.env == "local"
     assert s.auth_test_mode is False

@@ -55,6 +55,7 @@ Use the same structure every time:
   - **AC0.4:** the `git ls-files` check returns nothing.
   - **AC0.5:** 31 Settings fields equal the 35 example names minus 4 VITE_*; 12 parity and hygiene tests pass.
   - **Also:** `make e2e` 10/10 (desktop-1280 and mobile-390, axe with 0 violations); gitleaks, pip-audit and npm audit clean.
+  - First GitHub CI run failed: `test_defaults_boot_without_env_file` assumed no process env, but CI sets `ENV=test` → test now clears every Settings env var first → CI green (post-tag fix commit; `phase-0` tag left on 565b810).
 - Eval results: n/a (no AI behavior in this phase).
 - Scope cuts / deviations:
   - **Tailwind v4** has no tailwind.config.ts.
