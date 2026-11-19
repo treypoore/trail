@@ -13,6 +13,7 @@ import { ReportsPage } from '@/features/reports/ReportsPage'
 import { ReviewPage } from '@/features/review/ReviewPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 import { TodayPage } from '@/features/today/TodayPage'
+import { ThreadPage } from '@/features/tutor/ThreadPage'
 import { TutorPage } from '@/features/tutor/TutorPage'
 
 // Everything except /login and /auth/callback sits behind <RequireAuth> (ARCHITECTURE §8).
@@ -33,6 +34,7 @@ export const routes: RouteObject[] = [
       { path: 'concepts', element: <ConceptsPage /> },
       { path: 'review', element: <ReviewPage /> },
       { path: 'tutor', element: <TutorPage /> },
+      { path: 'tutor/:threadId', element: <ThreadPage /> },
       { path: 'map', element: <MapPage /> },
       { path: 'reports', element: <ReportsPage /> },
       { path: 'settings', element: <SettingsPage /> },

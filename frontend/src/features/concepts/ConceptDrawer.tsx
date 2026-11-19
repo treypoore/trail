@@ -1,4 +1,4 @@
-import { FileQuestion, Loader2, Pencil, Search, Trash2 } from 'lucide-react'
+import { FileQuestion, Loader2, MessagesSquare, Pencil, Search, Trash2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
@@ -129,6 +129,14 @@ function ConceptView({ concept }: { concept: ConceptDetail }) {
       />
       <div className="grid gap-6 p-4 pt-0 pb-8">
         <RenameForm concept={concept} />
+        <div>
+          <Button asChild variant="outline" size="sm">
+            <Link to={`/tutor?scope=concept:${concept.id}`}>
+              <MessagesSquare aria-hidden="true" />
+              Ask tutor about this
+            </Link>
+          </Button>
+        </div>
 
         <section aria-labelledby="concept-definition" className="grid gap-2">
           <div className="flex flex-wrap items-center gap-2">
