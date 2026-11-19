@@ -177,7 +177,7 @@ Use the same structure every time:
 - Eval results: see PROGRESS. Spend about $1.36 of $3 total.
 - Scope cuts / deviations: no relations; the tutor eval ingests fixtures only as far as chunks and embeddings; the injection fixtures end as not-in-sources answers (safe, but a weaker UX); the per-IP rate limit is not built; the real eval numbers pre-date the review fixes.
 
-## Phase 6: Deploy R1 to AWS Amplify Gen 2  (2026-11-19, IN PROGRESS)
+## Phase 6: Deploy R1 to AWS Amplify Gen 2  (2026-11-19, DEPLOYED)
 - Agent wall-clock so far: 03:55 → 07:14 elapsed. Agent work inside that: about 0:23 to the first artifacts commit (03:55 → 04:18), then the offline verification and its fix (committed 07:11). Most of the 04:18 → 07:11 gap was waiting on James (status questions and the iCloud fix) |  James's hands-on time: iCloud "Keep Downloaded" and `.env` check; the cloud gates (cost go-ahead, trail-prod, secrets, Amplify app, push) are pending
 - Prompts that drove the work:
   1. The Phase 6 Plan was asked to split every task into "no cloud action" and "needs James's go", and to produce one batched, click-by-click gate list. That let the builders finish everything offline while James did the console work.
@@ -191,3 +191,29 @@ Use the same structure every time:
 - Verification evidence (offline half): bundle 132 MB / 200 MB; handlers import and behave in `public.ecr.aws/lambda/python:3.12`; CDK template checks (secrets by name only, least-privilege IAM, DLQ maxReceiveCount 3, throttling 20/40, keep-alive on / weekly off, 29 s API timeout); 92 vector tests with pgvector in `extensions`; gitleaks over 52 commits clean; 724 backend + 183 frontend tests; 38 E2E. Logs are in docs/evidence/phase-6/.
 - Eval results: none this phase (eval spend unchanged at ~$1.36 of $3).
 - Scope cuts / deviations: export capped at 5 MB with `chunks.text` dropped (no S3 job); the worker keeps one event loop per container rather than `asyncio.run` per invocation (httpx pools are loop-bound); search_path is set per transaction rather than by a startup parameter.
+- **Cloud half (afternoon, 2026-11-19):**
+  - Job 2 (14:44 EST, e30a247) passed `npm ci`, the Lambda bundle and the CDK synth, then failed at backend deploy with "Unable to resolve AWS account". Two causes: the Amplify app had no service role, and CDK had never been bootstrapped in us-east-2 (DEPLOY §1.3 assumed the console would bootstrap automatically; it did not).
+  - Fix: James attached `trail-amplify-service-role` in the console. The orchestrator ran the single approved `npx -p aws-cdk@2.1149.0 cdk bootstrap aws://490974069461/us-east-2` (CDKToolkit CREATE_COMPLETE, version 34). Prompt: "First: confirm the service role with get-app, then run the bootstrap, then tell me when to click Redeploy."
+  - Job 3 (16:16 → 16:23 EST): **SUCCEED**. The prod URL serves the app; `/healthz?deep=1` reports db ok and pgvector 0.8.2. James recorded the demo video on prod.
+  - A session transcript was lost to a full disk mid-phase; the state was rebuilt from PROGRESS, BUILD_LOG, DEPLOY and memory files.
+  - Lesson for DEPLOY.md: on a fresh account, bootstrap CDK in the region and attach a service role **before** the first Amplify Gen 2 build.
+
+## Phase 9A: Local testing, security and accessibility pass  (2026-11-19, docs + fixes done)
+- Agent wall-clock: about 0:16 (17:33 → 17:49 EST)  |  James's hands-on time: 0 so far (6 manual rows pending)
+- Prompts that drove the work (James's brief used the assignment's prompts verbatim):
+  1. "List every feature and button in my second app that needs testing" → `docs/TEST_REPORT.md`, a 98-row checklist by screen with Pass/Fail and the test that proves each row.
+  2. "Perform a complete security audit: exposed API keys or secrets, SQL injection risks, insecure data handling" → `docs/SECURITY_CHECKLIST.md`.
+  3. "Add error handling to prevent crashes throughout the app" → small, test-backed fixes only.
+  4. List the accessibility features (keyboard, axe, mobile) → TEST_REPORT §(d).
+  - Rules from James: no push or deploy (prod stays at e30a247), risky items go to BUGS.md as open with a plan, run the tests after every fix, stop at about 45 minutes.
+- Subagents used: none (orchestrator only, for speed under the deadline). `code-reviewer` and `verifier` passes for 9A were not run.
+- What broke and how it was fixed:
+  - iCloud evicted `frontend/src/App.tsx`, three frontend config files and two loose git objects again → restored from a fresh clone (same-volume quarantine for the objects); `git status` clean afterward.
+  - **BUG-028** tutor answer could end mid-sentence: the citation guard dropped a failed-citation block and left its uncited lead-in → trailing uncited text that doesn't finish a sentence is trimmed (cited text never). 3 tests.
+  - **BUG-029** no React error boundary → `RouteErrorPage` as `errorElement` on every top-level route and inside the shell. 2 tests.
+  - **BUG-030** a Vitest timing flake surfaced while pytest ran in parallel (load average ~40) → 5 s timeout on that one cold query.
+  - Audit finding **BUG-038**: SECURITY §9's `/privacy` page was never built (open, Low).
+- Verification evidence: `make test-backend` 726 passed; `make test-web` 185 passed (3 consecutive runs); `make e2e` 38 passed (axe at 1280 and 390, keyboard-only review); `make lint` exit 0; gitleaks 60 commits clean; pip-audit and npm audit 0 vulnerabilities; prod read-only probes (health, headers, 401 without/forged token, CORS foreign origin refused).
+- Eval results: no new runs (tutor re-run queued for James's OK).
+- Scope cuts / deviations: no Playwright checklist specs (`e2e/checklist/`), no VIDEO_SCRIPT_5_4.md (James's video is already recorded), no BUG-001 fix (needs real emails and a prod template change), no CI E2E job change (it already exists in `ci.yml`).
+

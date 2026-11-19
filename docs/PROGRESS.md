@@ -4,10 +4,10 @@ The agents update this file at the end of every phase and whenever they get bloc
 
 ## Current status
 - **Mode:** DEADLINE MODE (James, 2026-11-19). 5.3, 5.4 and 6.2 are due 2026-11-19 22:00. Run order: 1 → 2 → 3 → 4 → 5 → 6 → 9A. Phases 7, 8, 9 and 10 are deferred to v1.1.
-- **Current phase:** Phase 5 ✅ verified. **R1 feature-complete locally** (login → add → ready → review → tutor with citation). Phase 6 in progress: deploy artifacts built and verified offline (d806771, fix 24af228); waiting on James's cloud gates
+- **Current phase:** Phase 9A in progress (assignment 5.4). Phase 6 ✅ **deployed**: Amplify job 3 (commit e30a247) SUCCEED 2026-11-19 16:23 EST; James recorded the demo video against prod.
 - **Last verified:** Phase 5 on 2026-11-19 (verifier: AC5.1–AC5.6 PASS at 260bc07, plus the R1 local checkpoint). Before that, Phase 4 (AC4.1–AC4.6 PASS at a8c459c) and Phase 3 (AC3.1–AC3.5 PASS at 7de44fb) and Phase 2 (AC2.1–AC2.7 PASS at 4944d0b) and Phase 1 on 2026-11-19 (verifier: AC1.1, 1.2, 1.3, 1.5 PASS and AC1.4 Playwright PASS at 4ceeb4d; the G1.3 manual login is pending)
-- **Live URLs:** web: https://main.d1mof5aof6lr03.amplifyapp.com (first deploy in progress) · API: from `amplify_outputs.json` `custom.apiUrl` after deploy
-- **Release:** R1 ✅ local · ☐ deployed  |  R2 ☐ local · ☐ deployed
+- **Live URLs:** web: https://main.d1mof5aof6lr03.amplifyapp.com · API (`custom.apiUrl`): https://u7fosu1k13.execute-api.us-east-2.amazonaws.com (`/healthz?deep=1` → `db: ok, pgvector: 0.8.2`, checked 2026-11-19 17:35)
+- **Release:** R1 ✅ local · ✅ deployed  |  R2 ☐ local · ☐ deployed
 
 ## Phase checklist
 | Phase | Status | Verified on | Commit/tag | Notes |
@@ -18,10 +18,10 @@ The agents update this file at the end of every phase and whenever they get bloc
 | 3 Concepts | ✅ | 2026-11-19 | `phase-3` | 525 backend + 140 frontend tests, 32 E2E; E6 90/86/100%, E8 0 fails; relations cut; E7 recall 67% (soft) |
 | 4 Review (FSRS) | ✅ (10-card quality gate pending) | 2026-11-19 | `phase-4` | 591 backend + 162 frontend tests, 34 E2E; migration 0004; fixture 01 → 20 cards, 60/60 stored cards pass evidence; MCQ cut |
 | 5 Tutor | ✅ (James's 3 tutor questions pending) | 2026-11-19 | `phase-5` | 655 backend + 177 frontend tests, 38 E2E; migration 0005; E1 100%, E8 0 fails, E4 100/100, E5 0.95, E9 100% |
-| 6 Deploy R1 | 🔧 offline half verified; cloud gates pending | | | Bundle 132 MB; migrate smoke passes in the Lambda image (public + extensions); AC6.1–6.6 pending deploy |
+| 6 Deploy R1 | ✅ deployed (Amplify job 3) | 2026-11-19 | `e30a247` (no tag yet) | Bundle 132 MB; 3 Lambdas live; deep health ok; demo video recorded on prod by James. Independent verifier pass on prod not run (deadline) |
 | 7 Map | ⏸ deferred to v1.1 | | | |
 | 8 Goals + report | ⏸ deferred to v1.1 (includes the Settings "Goal" field) | | | |
-| 9A Local test + security pass (5.4) | ☐ | | | |
+| 9A Local test + security pass (5.4) | 🔧 docs + fixes done; manual rows and verifier pending | | | TEST_REPORT (98 rows: 91 pass, 1 fail = BUG-001, 6 manual), SECURITY_CHECKLIST (0 Critical/High open), BUGS (38: 29 fixed, 9 open); BUG-028/029/030 fixed locally, not deployed; 726 pytest + 185 vitest + 38 E2E pass |
 | 9 Hardening (prod items) | ⏸ deferred to v1.1 | | | |
 | 10 Release package | ⏸ deferred to v1.1 | | | |
 
@@ -30,8 +30,8 @@ The agents update this file at the end of every phase and whenever they get bloc
 - [x] Docker Desktop running
 - [ ] `.env` created from `.env.example` (file exists; agents can't check its contents; needed from Phase 3) with Trail-only API keys (Anthropic, OpenAI) and spend limits set at each provider
 - [ ] Supabase `trail-dev` project created; URL, anon key, service-role key and pooler strings in `.env`; `http://localhost:5173` added to Auth URLs
-- [ ] (Phase 6) Free-plan credits checked; Supabase `trail-prod` created; `scripts/put_secrets.sh` run
-- [ ] (Phase 6) Amplify app created from GitHub `main`; Hosting env vars set; alarm email subscription confirmed
+- [x] (Phase 6) Supabase `trail-prod` created; `scripts/put_secrets.sh` run (free-plan credits check not recorded)
+- [x] (Phase 6) Amplify app created from GitHub `main`; Hosting env vars set; service role `trail-amplify-service-role` attached (alarm email confirmation not recorded)
 
 ## Model IDs confirmed (Phase 0, task 7)
 | Var | Value | Confirmed against docs on |
@@ -74,6 +74,9 @@ Deadline mode (James, 2026-11-19):
 **Eval spend so far:** ~$1.36 of the $3.00 cap (4 ingest runs ≈ $0.41 plus 4 tutor runs ≈ $0.95). A tutor run costs ~$0.30 (tutor, embeddings and judge), more than the $0.22 first estimated.
 
 _Approve these in one pass. Unblocked work continues meanwhile._
+- [ ] **9A (2026-11-19):** run the 6 manual rows in `docs/TEST_REPORT.md` (inputs listed at the end of the checklist), about 10 minutes.
+- [ ] **9A:** OK a tutor eval re-run (~$0.30; spend so far ~$1.36 of $3) to re-measure E1/E5 after `260bc07` and BUG-028. Not run tonight.
+- [ ] **After grading:** push the 9A fixes (BUG-028 tutor fragment, BUG-029 error boundary). Production stays at `e30a247` tonight per James.
 - [x] G1.3: **password login ✅ verified by James (2026-11-19). It is the primary path.** The magic link is a **known issue, BUG-001** (`docs/BUGS.md`): `/auth/callback` (e816760) now catches the failure, but Supabase reports "expired or already used" even when the link is clicked within a minute. James asked for no more magic-link tries tonight; the investigation moves to Phase 9A.
 - [ ] **URGENT (iCloud eviction):** the repo is in `~/Desktop`, which iCloud syncs and evicts. In Finder, right-click the `trail` folder → **Keep Downloaded**, or turn off System Settings → Apple ID → iCloud → Drive → Desktop & Documents Folders. Then, in Terminal.app (your own session, not Claude's), run `cd ~/Desktop/trail && cat .env > /dev/null && stat -f '%Sf' .env .git/HEAD` and confirm no `dataless` appears. If `.env` still reads empty, the dev API and worker will fail on their next restart.
 - [ ] **Phase 4 manual gate (not blocking):** do a 10-card session on the demo material at http://localhost:5173/review and give a thumbs up or down on card quality (logged in BUILD_LOG as user feedback). Cards exist for any source added after the Phase 4 build; paste a note or a transcript first.
@@ -149,6 +152,13 @@ The repo lives in `~/Desktop`, and iCloud "Desktop & Documents" sync is on. macO
 - **Repaired by the orchestrator:** `.git/HEAD` was rewritten as `ref: refs/heads/main` (21 bytes, matching `refs/heads/main` = d00af17 and the reflog); the four tracked files were restored from `HEAD` and verified byte-for-byte by `git hash-object` (their mtimes were all older than the last clean commit). History was never damaged.
 - **Not repairable by an agent:** `.env` (not in git; agents may not read it). `.git/HEAD` still carries the dataless flag though it reads correctly. **James must re-materialize `.env`** (see the open item below) and should stop iCloud from evicting this folder.
 - Impact: the 8 `test_repo_hygiene` failures reported by the backend engineer at 04:06 were caused by this, not by code.
+
+## Phase 6 deploy (2026-11-19)
+- Job 1 (08:56): hosting-only build, SUCCEED. Job 2 (14:44, e30a247): npm ci, Lambda bundle and CDK synth passed, then backend deploy failed with "Unable to resolve AWS account": the app had no service role, and CDK was not bootstrapped in us-east-2.
+- Fixes: James attached `trail-amplify-service-role` (AmplifyBackendDeployFullAccess); the orchestrator ran the one approved `cdk bootstrap aws://490974069461/us-east-2` (CDKToolkit CREATE_COMPLETE, bootstrap version 34).
+- Job 3 (16:16 → 16:23, e30a247): **SUCCEED**. Lambdas `trail-api` (1024 MB/29 s), `trail-worker` (2048 MB/300 s), `trail-migrate` (512 MB/120 s), Python 3.12. Stack `amplify-d1mof5aof6lr03-main-branch-77b8e7ccc2`.
+- Read-only checks (17:35): web 200 with CSP/HSTS/X-Frame-Options/Referrer-Policy headers; API `/healthz` ok, `/healthz?deep=1` → db ok, pgvector 0.8.2; API sends HSTS, nosniff, X-Frame-Options, Referrer-Policy.
+- Not done tonight: demo account status, the RLS SQL check on prod (DEPLOY §2.5) and a verifier pass on prod. Production stays at e30a247 until after grading (James, 9A rules).
 
 ## Phase 6 offline verification (2026-11-19)
 - The verifier found one **blocking** defect: the bundled migrate Lambda couldn't find its migrations (`cp -R backend/alembic` landed inside the installed alembic library package), so the first deploy would have rolled back. Fixed in 24af228 (migrations ship as `trail_migrations/`); the orchestrator re-ran `make lambda-smoke` itself: the migrate handler reaches `0005_tutor_partial` twice in the Lambda image, with pgvector in `public` and in `extensions`.
