@@ -72,6 +72,7 @@ Deadline mode (James, 2026-11-19):
 
 _Approve these in one pass. Unblocked work continues meanwhile._
 - [x] G1.3: **password login ✅ verified by James (2026-11-19). It is the primary path.** The magic link is a **known issue, BUG-001** (`docs/BUGS.md`): `/auth/callback` (e816760) now catches the failure, but Supabase reports "expired or already used" even when the link is clicked within a minute. James asked for no more magic-link tries tonight; the investigation moves to Phase 9A.
+- [ ] **URGENT (iCloud eviction):** the repo is in `~/Desktop`, which iCloud syncs and evicts. In Finder, right-click the `trail` folder → **Keep Downloaded**, or turn off System Settings → Apple ID → iCloud → Drive → Desktop & Documents Folders. Then, in Terminal.app (your own session, not Claude's), run `cd ~/Desktop/trail && cat .env > /dev/null && stat -f '%Sf' .env .git/HEAD` and confirm no `dataless` appears. If `.env` still reads empty, the dev API and worker will fail on their next restart.
 - [ ] **Phase 4 manual gate (not blocking):** do a 10-card session on the demo material at http://localhost:5173/review and give a thumbs up or down on card quality (logged in BUILD_LOG as user feedback). Cards exist for any source added after the Phase 4 build; paste a note or a transcript first.
 - [x] (approved by James 2026-11-19; key is set, Trail-only, with a spend limit) Phase 2: confirm `OPENAI_API_KEY` is set in `.env` (Trail-only key with a spend limit), and approve **one real-embedding smoke run** in `make dev`: one short note, a few cents at most. Until then, tests and the verifier use the fake embedder (`AI_FAKE=true`). **Done 2026-11-19 07:09 UTC:** James added a note in the UI, and it reached Ready. The dev DB shows 1 chunk with a 1536-d embedding and 0 nulls; `llm_calls` has `embed_chunks`, provider `openai`, `text-embedding-3-small`, 361 tokens, ok, $0.000007, 1593 ms.
 
@@ -139,6 +140,12 @@ Carried forward:
 - AC5.5's UI messages are checked with a mocked API response in E2E, and the API's 429/503 separately by curl; the two aren't verified as one continuous path.
 - The E2E tutor questions are fake-AI keyword matches, not the literal t01 and t11. The real E4 eval covers those.
 - Screenshot `docs/evidence/phase-5/r1-390-9-citation-drawer.png` was likely captured mid slide-in.
+
+## Incident: iCloud evicted repo files (2026-11-19 ~04:06)
+The repo lives in `~/Desktop`, and iCloud "Desktop & Documents" sync is on. macOS evicted the contents of six files (they show the `dataless` flag and read as empty): `.git/HEAD` (so `git` said "not a git repository"), `.env`, `evals/tutor_gold.jsonl`, `evals/fixtures/expected_concepts.json`, `frontend/src/index.css` and `backend/src/trail/__init__.py`.
+- **Repaired by the orchestrator:** `.git/HEAD` was rewritten as `ref: refs/heads/main` (21 bytes, matching `refs/heads/main` = d00af17 and the reflog); the four tracked files were restored from `HEAD` and verified byte-for-byte by `git hash-object` (their mtimes were all older than the last clean commit). History was never damaged.
+- **Not repairable by an agent:** `.env` (not in git; agents may not read it). `.git/HEAD` still carries the dataless flag though it reads correctly. **James must re-materialize `.env`** (see the open item below) and should stop iCloud from evicting this folder.
+- Impact: the 8 `test_repo_hygiene` failures reported by the backend engineer at 04:06 were caused by this, not by code.
 
 ## Known bugs
 - **BUG-001** (open, owned by 9A): magic-link sign-in always reports "expired or already used". Hypotheses: StrictMode double exchange, an email scanner pre-consuming the link, or a missing PKCE verifier. Password login is unaffected. Details are in `docs/BUGS.md`.
