@@ -198,11 +198,43 @@ describe('Delete account', () => {
     expect(fakeAuth.signOut).toHaveBeenCalledWith({ scope: 'local' })
   })
 
-  it('keeps the user signed in and explains a failed delete', async () => {
+  it.each([
+    ['auth_unavailable', 503],
+    ['internal_error', 500],
+  ])('says nothing was deleted on %s (%i) and keeps the user signed in', async (code, status) => {
     mockApi({
       'GET /api/v1/me': () => jsonResponse(ME),
       'DELETE /api/v1/me': () =>
-        jsonResponse({ error: { code: 'internal_error', message: 'boom' } }, 500),
+        jsonResponse({ error: { code, message: 'server detail' } }, status),
+    })
+    const { router } = renderApp('/settings')
+    const { user, dialog } = await openDialog()
+
+    await user.type(within(dialog).getByLabelText(/to confirm/), 'DELETE')
+    await user.click(within(dialog).getByRole('button', { name: 'Delete my account' }))
+
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent("Your account wasn't deleted")
+    expect(alert).not.toHaveTextContent('server detail')
+    expect(within(dialog).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Delete my account' })).toBeEnabled()
+    expect(fakeAuth.signOut).not.toHaveBeenCalled()
+    expect(router.state.location.pathname).toBe('/settings')
+  })
+
+  it('on a partial delete (502 account_delete_incomplete) offers Retry without refetching /me', async () => {
+    let deleteCalls = 0
+    const fetchMock = mockApi({
+      'GET /api/v1/me': () => jsonResponse(ME),
+      'DELETE /api/v1/me': () => {
+        deleteCalls += 1
+        return deleteCalls === 1
+          ? jsonResponse(
+              { error: { code: 'account_delete_incomplete', message: 'Sign-in not removed.' } },
+              502,
+            )
+          : new Response(null, { status: 204 })
+      },
     })
     const { router } = renderApp('/settings')
     const { user, dialog } = await openDialog()
@@ -211,10 +243,49 @@ describe('Delete account', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete my account' }))
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      "Your account wasn't deleted",
+      "Your data was deleted, but your sign-in couldn't be removed. Try again.",
     )
+    expect(
+      within(dialog).queryByRole('button', { name: 'Delete my account' }),
+    ).not.toBeInTheDocument()
     expect(fakeAuth.signOut).not.toHaveBeenCalled()
     expect(router.state.location.pathname).toBe('/settings')
+    // The tombstoned account would 401 on GET /me (and api.ts would sign out), so no refetch.
+    expect(requestsTo(fetchMock, 'GET', '/api/v1/me')).toHaveLength(1)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('heading', { name: 'Sign in to Trail' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/login')
+    const deletes = requestsTo(fetchMock, 'DELETE', '/api/v1/me')
+    expect(deletes).toHaveLength(2)
+    expect(JSON.parse(String(deletes[1]!.body))).toEqual({ confirm: 'DELETE' })
+    expect(fakeAuth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+    expect(requestsTo(fetchMock, 'GET', '/api/v1/me')).toHaveLength(1)
+  })
+
+  it('keeps the partial-delete message if the retry fails for another reason', async () => {
+    let deleteCalls = 0
+    mockApi({
+      'GET /api/v1/me': () => jsonResponse(ME),
+      'DELETE /api/v1/me': () => {
+        deleteCalls += 1
+        if (deleteCalls === 1) {
+          return jsonResponse({ error: { code: 'account_delete_incomplete', message: 'x' } }, 502)
+        }
+        throw new TypeError('Failed to fetch')
+      },
+    })
+    renderApp('/settings')
+    const { user, dialog } = await openDialog()
+
+    await user.type(within(dialog).getByLabelText(/to confirm/), 'DELETE')
+    await user.click(within(dialog).getByRole('button', { name: 'Delete my account' }))
+    await user.click(await within(dialog).findByRole('button', { name: 'Retry' }))
+
+    await waitFor(() => expect(deleteCalls).toBe(2))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Your data was deleted')
+    expect(within(dialog).getByRole('button', { name: 'Retry' })).toBeEnabled()
   })
 
   it('can be cancelled without deleting anything', async () => {
