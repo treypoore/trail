@@ -3,7 +3,7 @@ import { CircleAlert, CircleCheck, Clock, Loader2, PenLine, type LucideIcon } fr
 import { cn } from '@/lib/utils'
 
 import { isInProgress, STATUS_LABELS } from './status'
-import type { SourceStatus } from './types'
+import type { SourceStatus } from './api'
 
 interface Tone {
   icon: LucideIcon

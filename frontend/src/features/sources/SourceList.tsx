@@ -5,7 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 import { formatAddedDate, KIND_LABELS, plural, sourceTitle } from './status'
 import { StatusChip } from './StatusChip'
-import type { SourceKind, SourceOut } from './types'
+import type { SourceKind, SourceOut } from './api'
 
 export const KIND_ICONS: Record<SourceKind, LucideIcon> = {
   article_url: Link2,

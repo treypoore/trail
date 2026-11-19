@@ -8,18 +8,20 @@ import {
 } from '@tanstack/react-query'
 import { useRef } from 'react'
 
+import type { components } from '@/api/schema'
 import { apiFetch } from '@/lib/api'
 
 import { pollInterval } from './status'
-import type {
-  SourceCreate,
-  SourceCreateResponse,
-  SourceDetail,
-  SourceList,
-  SourceOut,
-  SourceStatus,
-  SourceUpdate,
-} from './types'
+
+/** API shapes, generated from the FastAPI OpenAPI schema (`npm run gen:api`). */
+export type SourceKind = components['schemas']['SourceKind']
+export type SourceStatus = components['schemas']['SourceStatus']
+export type SourceOut = components['schemas']['SourceOut']
+export type SourceDetail = components['schemas']['SourceDetail']
+export type SourceCreate = components['schemas']['SourceCreate']
+export type SourceCreateResponse = components['schemas']['CreateSourceResponse']
+export type SourceList = components['schemas']['SourceList']
+export type SourceUpdate = components['schemas']['SourcePatch']
 
 export interface SourceFilters {
   status?: SourceStatus

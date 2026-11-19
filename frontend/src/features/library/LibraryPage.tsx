@@ -11,7 +11,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { AddSourceDialog } from '@/features/sources/AddSourceDialog'
 import { useSourcesInfinite } from '@/features/sources/api'
 import { SourceList, SourceListSkeleton } from '@/features/sources/SourceList'
-import type { SourceStatus } from '@/features/sources/types'
+import type { SourceStatus } from '@/features/sources/api'
 import { useDebouncedValue } from '@/features/sources/useDebouncedValue'
 
 const STATUS_FILTERS: { value: '' | SourceStatus; label: string }[] = [

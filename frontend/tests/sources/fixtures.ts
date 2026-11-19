@@ -1,4 +1,4 @@
-import type { SourceDetail, SourceOut } from '@/features/sources/types'
+import type { SourceDetail, SourceOut } from '@/features/sources/api'
 
 export function makeSource(overrides: Partial<SourceDetail> = {}): SourceDetail {
   const base: SourceOut = {

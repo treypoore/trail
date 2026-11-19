@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { YOUTUBE_TRANSCRIPT_HELP } from '@/features/sources/status'
-import type { SourceDetail } from '@/features/sources/types'
+import type { SourceDetail } from '@/features/sources/api'
 
 import { jsonResponse, renderApp, requestsOf, routeFetch } from '../test-utils'
 import { makeSource, page } from './fixtures'

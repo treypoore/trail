@@ -39,7 +39,7 @@ import {
   statusMessage,
 } from '@/features/sources/status'
 import { StatusChip } from '@/features/sources/StatusChip'
-import type { SourceDetail } from '@/features/sources/types'
+import type { SourceDetail } from '@/features/sources/api'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
@@ -175,7 +175,11 @@ function SourceDetailView({ source }: { source: SourceDetail }) {
               </span>
             ) : null}
           </div>
-          <p className="max-h-96 overflow-y-auto rounded-xl border bg-card p-4 text-sm leading-relaxed whitespace-pre-wrap">
+          {/* Scrollable, so it must be keyboard-focusable (axe scrollable-region-focusable). */}
+          <p
+            tabIndex={0}
+            className="max-h-96 overflow-y-auto rounded-xl border bg-card p-4 text-sm leading-relaxed whitespace-pre-wrap focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
             {source.text_preview}
             {source.text_truncated ? '…' : null}
           </p>

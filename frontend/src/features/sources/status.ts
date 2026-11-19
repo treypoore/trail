@@ -1,6 +1,6 @@
 import { ApiError } from '@/lib/api'
 
-import type { SourceKind, SourceOut, SourceStatus } from './types'
+import type { SourceKind, SourceOut, SourceStatus } from './api'
 
 /** Max characters for pasted text (AI_SPEC §10). */
 export const MAX_SOURCE_CHARS = 200_000

@@ -57,10 +57,118 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/sources': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Sources */
+    get: operations['list_sources_api_v1_sources_get']
+    put?: never
+    /** Create Source */
+    post: operations['create_source_api_v1_sources_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/sources/{source_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Source */
+    get: operations['get_source_api_v1_sources__source_id__get']
+    put?: never
+    post?: never
+    /** Delete Source */
+    delete: operations['delete_source_api_v1_sources__source_id__delete']
+    options?: never
+    head?: never
+    /** Patch Source */
+    patch: operations['patch_source_api_v1_sources__source_id__patch']
+    trace?: never
+  }
+  '/api/v1/sources/{source_id}/retry': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Retry Source */
+    post: operations['retry_source_api_v1_sources__source_id__retry_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/sources/{source_id}/chunks/{chunk_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Chunk */
+    get: operations['get_chunk_api_v1_sources__source_id__chunks__chunk_id__get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    /** ChunkOut */
+    ChunkOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /**
+       * Source Id
+       * Format: uuid
+       */
+      source_id: string
+      /** Ordinal */
+      ordinal: number
+      /** Text */
+      text: string
+      /** Token Count */
+      token_count: number
+      /** Start Char */
+      start_char: number
+      /** End Char */
+      end_char: number
+    }
+    /** CreateSourceResponse */
+    CreateSourceResponse: {
+      source: components['schemas']['SourceOut']
+      /**
+       * Job Id
+       * @description Null when duplicate is true (no new job).
+       */
+      job_id: string | null
+      /**
+       * Duplicate
+       * @default false
+       */
+      duplicate: boolean
+    }
     /** DeleteAccountRequest */
     DeleteAccountRequest: {
       /**
@@ -122,6 +230,146 @@ export interface components {
       /** Desired Retention */
       desired_retention?: number | null
     }
+    /** RetrySourceResponse */
+    RetrySourceResponse: {
+      source: components['schemas']['SourceOut']
+      /**
+       * Job Id
+       * Format: uuid
+       */
+      job_id: string
+    }
+    /**
+     * SourceCreate
+     * @description ``POST /sources``. URL kinds take ``url``; text kinds take ``text``.
+     *
+     *     A YouTube URL sent as ``article_url`` is re-classified as ``youtube_url``.
+     */
+    SourceCreate: {
+      kind: components['schemas']['SourceKind']
+      /** Url */
+      url?: string | null
+      /**
+       * Text
+       * @description Max 200,000 characters (413 above).
+       */
+      text?: string | null
+      /** Title */
+      title?: string | null
+    }
+    /** SourceDetail */
+    SourceDetail: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      kind: components['schemas']['SourceKind']
+      /** Url */
+      url: string | null
+      /** Title */
+      title: string | null
+      /** Author */
+      author: string | null
+      status: components['schemas']['SourceStatus']
+      /** Status Detail */
+      status_detail: string | null
+      /** Error Code */
+      error_code: string | null
+      /** Char Count */
+      char_count: number | null
+      /** Concept Count */
+      concept_count: number
+      /** Card Count */
+      card_count: number
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Processed At */
+      processed_at: string | null
+      /**
+       * Text Preview
+       * @description The first 2,000 characters of the text.
+       */
+      text_preview: string | null
+      /** Text Truncated */
+      text_truncated: boolean
+    }
+    /**
+     * SourceKind
+     * @enum {string}
+     */
+    SourceKind: 'article_url' | 'youtube_url' | 'text_note' | 'transcript'
+    /** SourceList */
+    SourceList: {
+      /** Items */
+      items: components['schemas']['SourceOut'][]
+      /** Next Cursor */
+      next_cursor: string | null
+    }
+    /** SourceOut */
+    SourceOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      kind: components['schemas']['SourceKind']
+      /** Url */
+      url: string | null
+      /** Title */
+      title: string | null
+      /** Author */
+      author: string | null
+      status: components['schemas']['SourceStatus']
+      /** Status Detail */
+      status_detail: string | null
+      /** Error Code */
+      error_code: string | null
+      /** Char Count */
+      char_count: number | null
+      /** Concept Count */
+      concept_count: number
+      /** Card Count */
+      card_count: number
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Processed At */
+      processed_at: string | null
+    }
+    /**
+     * SourcePatch
+     * @description ``PATCH /sources/{id}``: rename, or supply the transcript while ``needs_input``.
+     */
+    SourcePatch: {
+      /** Title */
+      title?: string | null
+      /**
+       * Text
+       * @description Only while status is needs_input.
+       */
+      text?: string | null
+    }
+    /**
+     * SourceStatus
+     * @enum {string}
+     */
+    SourceStatus:
+      | 'queued'
+      | 'fetching'
+      | 'extracting'
+      | 'chunking'
+      | 'embedding'
+      | 'mapping'
+      | 'generating_cards'
+      | 'ready'
+      | 'needs_input'
+      | 'failed'
   }
   responses: never
   parameters: never
@@ -300,6 +548,393 @@ export interface operations {
       }
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  list_sources_api_v1_sources_get: {
+    parameters: {
+      query?: {
+        status?: components['schemas']['SourceStatus'] | null
+        q?: string | null
+        limit?: number
+        cursor?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SourceList']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  create_source_api_v1_sources_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SourceCreate']
+      }
+    }
+    responses: {
+      /** @description Duplicate: existing source, no job */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CreateSourceResponse']
+        }
+      }
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CreateSourceResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  get_source_api_v1_sources__source_id__get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        source_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SourceDetail']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  delete_source_api_v1_sources__source_id__delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        source_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  patch_source_api_v1_sources__source_id__patch: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        source_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SourcePatch']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SourceDetail']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  retry_source_api_v1_sources__source_id__retry_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        source_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RetrySourceResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  get_chunk_api_v1_sources__source_id__chunks__chunk_id__get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        source_id: string
+        chunk_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChunkOut']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
         headers: {
           [name: string]: unknown
         }

@@ -10,6 +10,7 @@ import datetime as dt
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +30,7 @@ from trail.db.repositories.users import UserRepository
 from trail.db.session import SessionFactory
 from trail.pipeline import run as run_mod
 from trail.pipeline import youtube
-from trail.pipeline.fetch import FetchResult
+from trail.pipeline.fetch import FetchResult, fetch_url
 from trail.queue.base import INGEST_SOURCE, enqueue_job
 from trail.queue.postgres import PostgresJobQueue, claim_next_job, requeue_stale_jobs
 from trail.services import sources as source_service
@@ -368,6 +369,35 @@ async def test_ac23_blocked_url_fails_with_fetch_blocked_and_no_request(
     job = await db_session.get(Job, created.job_id, populate_existing=True)
     assert job is not None
     assert job.status == JobStatus.FAILED
+
+
+async def test_ac23_redirect_to_private_chain_fails_with_fetch_blocked(
+    db_session: AsyncSession, settings: Settings, user_a: TestUser, deps: WorkerDeps
+) -> None:
+    """AC2.3 end to end: public → public → 169.254.169.254 ends the source failed(fetch_blocked),
+    and the private hop is never requested. DNS is faked; the transport records every request."""
+    answers = {"start.example": "93.184.216.34", "hop.example": "93.184.216.35"}
+    requested: list[str] = []
+
+    async def resolver(host: str, port: int) -> list[str]:
+        return [answers[host]]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(request.headers["host"])
+        if request.headers["host"] == "start.example":
+            return httpx.Response(302, headers={"location": "https://hop.example/next"})
+        return httpx.Response(301, headers={"location": "http://169.254.169.254/latest/"})
+
+    deps.fetcher = partial(fetch_url, resolver=resolver, transport=httpx.MockTransport(handler))
+    created = await create(
+        db_session, settings, user_a, kind="article_url", url="https://start.example/a"
+    )
+    assert await drain(deps) == ["failed"]
+    source = await reload(db_session, created.source_id)
+    assert source.status == SourceStatus.FAILED
+    assert source.error_code == "fetch_blocked"
+    assert requested == ["start.example", "hop.example"]
+    assert await chunk_stats(db_session, source.id) == (0, 0)
 
 
 async def test_short_page_fails_extract_empty(

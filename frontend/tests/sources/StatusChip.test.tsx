@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { STATUS_LABELS } from '@/features/sources/status'
 import { StatusChip } from '@/features/sources/StatusChip'
-import type { SourceStatus } from '@/features/sources/types'
+import type { SourceStatus } from '@/features/sources/api'
 
 const ALL = Object.keys(STATUS_LABELS) as SourceStatus[]
 

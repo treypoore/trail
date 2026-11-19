@@ -25,7 +25,7 @@ import {
   requestErrorMessage,
   sourceTitle,
 } from './status'
-import type { SourceCreate, SourceOut } from './types'
+import type { SourceCreate, SourceOut } from './api'
 
 type Tab = 'link' | 'notes' | 'transcript'
 
