@@ -39,7 +39,9 @@ describe('Source detail page', () => {
     const link = screen.getByRole('link', { name: /example\.com\/forgetting-curve/ })
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
-    expect(screen.getByText('Concepts').nextElementSibling).toHaveTextContent('7')
+    expect(screen.getByText('Concepts', { selector: 'dt' }).nextElementSibling).toHaveTextContent(
+      '7',
+    )
     expect(screen.getByText('Questions').nextElementSibling).toHaveTextContent('12')
     // Source text is rendered as text, never as markup.
     expect(screen.getByText(/<b>not html<\/b> Ebbinghaus/)).toBeInTheDocument()

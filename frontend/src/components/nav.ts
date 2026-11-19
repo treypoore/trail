@@ -1,6 +1,7 @@
 import {
   ChartLine,
   Layers,
+  Lightbulb,
   Library,
   type LucideIcon,
   MessagesSquare,
@@ -22,6 +23,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/library', label: 'Library', icon: Library, primaryOnMobile: true },
   { to: '/review', label: 'Review', icon: Layers, primaryOnMobile: true },
   { to: '/tutor', label: 'Tutor', icon: MessagesSquare, primaryOnMobile: true },
+  { to: '/concepts', label: 'Concepts', icon: Lightbulb, primaryOnMobile: false },
   { to: '/map', label: 'Map', icon: Waypoints, primaryOnMobile: false },
   { to: '/reports', label: 'Reports', icon: ChartLine, primaryOnMobile: false },
   { to: '/settings', label: 'Settings', icon: Settings, primaryOnMobile: false },

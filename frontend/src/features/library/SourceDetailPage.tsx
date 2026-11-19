@@ -3,6 +3,8 @@ import { ArrowLeft, ExternalLink, FileQuestion, Loader2, RotateCw, Trash2 } from
 import { useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
+import { ConceptDrawer } from '@/features/concepts/ConceptDrawer'
+import { SourceConcepts } from '@/features/concepts/ConceptChips'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorState } from '@/components/ErrorState'
 import {
@@ -163,6 +165,8 @@ function SourceDetailView({ source }: { source: SourceDetail }) {
         </dl>
       ) : null}
 
+      {source.status === 'ready' ? <SourceConcepts sourceId={source.id} /> : null}
+
       {source.text_preview ? (
         <section aria-labelledby="text-preview" className="grid gap-2">
           <div className="flex items-baseline justify-between gap-3">
@@ -185,6 +189,7 @@ function SourceDetailView({ source }: { source: SourceDetail }) {
           </p>
         </section>
       ) : null}
+      <ConceptDrawer />
     </article>
   )
 }

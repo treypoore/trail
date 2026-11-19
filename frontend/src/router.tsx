@@ -5,6 +5,7 @@ import { NotFoundPage } from '@/components/NotFoundPage'
 import { AuthCallbackPage } from '@/features/auth/AuthCallbackPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
+import { ConceptsPage } from '@/features/concepts/ConceptsPage'
 import { LibraryPage } from '@/features/library/LibraryPage'
 import { SourceDetailPage } from '@/features/library/SourceDetailPage'
 import { MapPage } from '@/features/map/MapPage'
@@ -29,6 +30,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <TodayPage /> },
       { path: 'library', element: <LibraryPage /> },
       { path: 'library/:id', element: <SourceDetailPage /> },
+      { path: 'concepts', element: <ConceptsPage /> },
       { path: 'review', element: <ReviewPage /> },
       { path: 'tutor', element: <TutorPage /> },
       { path: 'map', element: <MapPage /> },

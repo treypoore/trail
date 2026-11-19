@@ -159,3 +159,19 @@ export function useDeleteSource(id: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: sourceKeys.lists() }),
   })
 }
+
+export type ChunkOut = components['schemas']['ChunkOut']
+
+/** GET /api/v1/sources/{source_id}/chunks/{chunk_id} (evidence "Show in source"). */
+export function useChunk(sourceId: string, chunkId: string, enabled = true) {
+  return useQuery({
+    queryKey: [...sourceKeys.all, 'chunk', sourceId, chunkId] as const,
+    queryFn: ({ signal }) =>
+      apiFetch<ChunkOut>(
+        `/api/v1/sources/${encodeURIComponent(sourceId)}/chunks/${encodeURIComponent(chunkId)}`,
+        { signal },
+      ),
+    enabled,
+    staleTime: 5 * 60_000,
+  })
+}
