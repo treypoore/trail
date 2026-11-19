@@ -93,7 +93,7 @@ async def test_grounded_answer_is_persisted_in_one_go(
         .all()
     )
     by_purpose = {c.purpose: c for c in calls}
-    assert by_purpose["tutor"].prompt_version == "tutor/v2"
+    assert by_purpose["tutor"].prompt_version == "tutor/v3"
     assert by_purpose["tutor"].ok
     assert by_purpose["embed_question"].ok
 

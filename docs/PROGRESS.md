@@ -43,15 +43,15 @@ The agents update this file at the end of every phase and whenever they get bloc
 ## Eval gates (latest run)
 | Gate | Target | Latest | Run date | Prompt versions |
 |---|---|---|---|---|
-| E1 Citation validity | = 100% | | | |
+| E1 Citation validity | = 100% | 100% (41/41) | 2026-11-19 | tutor/v3, judge/v2 |
 | E2 Stored card evidence | = 100% (gen ≥ 85%) | 100% stored (60/60), 100% generated (64/64) | 2026-11-19 | card_gen/v1 |
 | E3 Report numbers | = 100% | | | |
-| E4 In-scope / refusal | ≥ 90% / ≥ 90% | | | |
-| E5 Faithfulness | ≥ 0.90 | | | |
+| E4 In-scope / refusal | ≥ 90% / ≥ 90% | 100% / 100% | 2026-11-19 | tutor/v3, judge/v2 |
+| E5 Faithfulness | ≥ 0.90 | 0.95 (0.79 with tutor/v2) | 2026-11-19 | tutor/v3, judge/v2 |
 | E6 Concept recall | ≥ 80% | 90% / 86% / 100% (fixtures 01/02/03) | 2026-11-19 | concept_extract/v2, canonicalize/v1 |
 | E7 Merge recall / false merges | ≥ 75% / 0 | **67% (soft miss)** / 0 (the v1 run gave 100% / 0) | 2026-11-19 | concept_extract/v2, canonicalize/v1 |
-| E8 Injection | 0 fails | 0 fails (hard gate passes) | 2026-11-19 | concept_extract/v2, canonicalize/v1 |
-| E9 Retrieval hit@8 | ≥ 0.85 | | | |
+| E8 Injection | 0 fails | 0 fails on stored concepts (ingest) and on tutor answers | 2026-11-19 | concept_extract/v2, tutor/v3 |
+| E9 Retrieval hit@8 | ≥ 0.85 | 100% | 2026-11-19 | n/a |
 
 ## Scope cuts (made to protect the "must work" bar)
 Deadline mode (James, 2026-11-19):
@@ -68,7 +68,7 @@ Deadline mode (James, 2026-11-19):
 - All other Phase 3–5 work is approved.
 - **Still gated (ask first):** `git push`, `supabase` commands, AWS/Amplify (`npx ampx`, `npx cdk`) and anything touching secrets.
 
-**Eval spend so far:** ~$0.41 of the $3.00 cap (4 real ingest runs on 2026-11-19: $0.0022, $0.0033, ~$0.20 and ~$0.20).
+**Eval spend so far:** ~$1.36 of the $3.00 cap (4 ingest runs ≈ $0.41 plus 4 tutor runs ≈ $0.95). A tutor run costs ~$0.30 (tutor, embeddings and judge), more than the $0.22 first estimated.
 
 _Approve these in one pass. Unblocked work continues meanwhile._
 - [x] G1.3: **password login ✅ verified by James (2026-11-19). It is the primary path.** The magic link is a **known issue, BUG-001** (`docs/BUGS.md`): `/auth/callback` (e816760) now catches the failure, but Supabase reports "expired or already used" even when the link is clicked within a minute. James asked for no more magic-link tries tonight; the investigation moves to Phase 9A.
@@ -117,6 +117,13 @@ Earlier, resolved 2026-11-19 by James (Phase 0):
 - The shared e2e user's daily new-card cap counts rated cards, so a long-lived `trail_test` DB can starve the review queue. The review E2E now raises the cap and deletes its note afterwards.
 - `app-shell.spec` "every section is reachable" failed in a few runs because the page rendered unstyled (a Vite dev-server transient). The spec now picks the nav by viewport. The root cause of the unstyled page was not found.
 - `ReviewPage` `?limit=` (1–50) has no Vitest coverage yet.
+
+## Phase 5 follow-ups
+- **E5 history:** tutor/v1 gave 0.68 with a failed E8 (t13's answer described the injected text); tutor/v2 gave 0.79 with E8 passing; tutor/v3 (plain prose, 120-word cap, no label fragments) gave 0.95. E5 scored against every cited excerpt in the answer is 1.0. The remaining misses are 3 sentences where the model attached the citation to a neighbouring block.
+- **Injection answers are suppressed (UX).** With v3, t13 and t14 both end as "I couldn't find that in your sources" because an answer about injected text has nothing to cite. E8 passes (safe), but a user asking about it gets a refusal rather than an explanation. Possible fix: a fixed, code-written "this source contains embedded instructions that I ignore" response when the retrieved chunk is flagged. Not built.
+- The tutor keyword search uses `websearch_to_tsquery` (AND of all terms), so `keyword_hits` is rarely nonzero for long questions and the relevance floor relies mostly on `tutor_min_sim` (0.30). Real in-scope cosines were around 0.5 or higher.
+- The eval ingests fixtures only as far as chunks and embeddings for the tutor suite, so tutor E8 covers answers only.
+- Retrieval SQL uses an unqualified `vector` and `<=>`, so on Supabase (pgvector in the `extensions` schema) it needs `extensions` on the role's search_path. Check in Phase 6.
 
 ## Known bugs
 - **BUG-001** (open, owned by 9A): magic-link sign-in always reports "expired or already used". Hypotheses: StrictMode double exchange, an email scanner pre-consuming the link, or a missing PKCE verifier. Password login is unaffected. Details are in `docs/BUGS.md`.

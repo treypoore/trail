@@ -46,7 +46,7 @@ from trail.services.tutor_threads import THREAD_NOT_FOUND, message_out
 
 log = get_logger("trail.services.tutor")
 
-PROMPT_NAME, PROMPT_VERSION = "tutor", "v2"
+PROMPT_NAME, PROMPT_VERSION = "tutor", "v3"
 HISTORY_TURNS = 4
 MAX_TOKENS = 600
 DEADLINE_S = 26.0  # one question must finish inside API Gateway's 30 s
