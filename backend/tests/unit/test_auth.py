@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import datetime as dt
 import json
@@ -75,9 +76,9 @@ def test_valid_token_returns_claims(rsa_key: rsa.RSAPrivateKey) -> None:
     assert out.email == "u@example.com"
 
 
-def test_missing_email_becomes_empty_string(rsa_key: rsa.RSAPrivateKey) -> None:
-    token = jwt.encode(_claims(email=None), rsa_key, algorithm="RS256")
-    assert decode_and_check(token, rsa_key.public_key(), "RS256", ISSUER).email == ""
+def test_is_anonymous_false_is_accepted(rsa_key: rsa.RSAPrivateKey) -> None:
+    token = jwt.encode(_claims(is_anonymous=False), rsa_key, algorithm="RS256")
+    assert decode_and_check(token, rsa_key.public_key(), "RS256", ISSUER).email
 
 
 @pytest.mark.parametrize(
@@ -94,6 +95,11 @@ def test_missing_email_becomes_empty_string(rsa_key: rsa.RSAPrivateKey) -> None:
         ({"exp": None}, "missing exp"),
         ({"sub": "not-a-uuid"}, "sub not uuid"),
         ({"sub": None}, "missing sub"),
+        ({"is_anonymous": True}, "anonymous sign-in"),
+        ({"email": None}, "missing email"),
+        ({"email": ""}, "empty email"),
+        ({"email": "   "}, "blank email"),
+        ({"email": 42}, "non-string email"),
     ],
 )
 def test_bad_claims_rejected(
@@ -323,3 +329,64 @@ def test_test_key_file_is_created_once_with_private_mode(tmp_path: Path) -> None
     assert path.stat().st_mode & 0o777 == 0o600
     second = load_or_create_test_private_key(path)
     assert first.private_numbers() == second.private_numbers()
+
+
+# ------------------------------------------------------------- JWKS outage / concurrency
+@respx.mock
+async def test_jwks_serves_stale_keys_within_grace_when_refetch_fails(
+    rsa_key: rsa.RSAPrivateKey, jwks_body: dict[str, Any]
+) -> None:
+    route = respx.get(JWKS_URL).mock(
+        side_effect=[httpx.Response(200, json=jwks_body), httpx.Response(503)]
+    )
+    clock = FakeClock()
+    verifier = JwksVerifier(SUPABASE_URL, clock=clock)
+    await verifier.verify(_sign(rsa_key, kid="rsa-1"))
+    clock.now += 601  # TTL expired, refetch fails, keys are 10 min old (< 1 h grace)
+    assert (await verifier.verify(_sign(rsa_key, kid="rsa-1"))).email
+    assert route.call_count == 2
+    clock.now += 5  # within the retry throttle: no new attempt, stale keys still served
+    await verifier.verify(_sign(rsa_key, kid="rsa-1"))
+    assert route.call_count == 2
+
+
+@respx.mock
+async def test_jwks_stale_keys_expire_after_grace(
+    rsa_key: rsa.RSAPrivateKey, jwks_body: dict[str, Any]
+) -> None:
+    respx.get(JWKS_URL).mock(side_effect=[httpx.Response(200, json=jwks_body), httpx.Response(503)])
+    clock = FakeClock()
+    verifier = JwksVerifier(SUPABASE_URL, clock=clock)
+    await verifier.verify(_sign(rsa_key, kid="rsa-1"))
+    clock.now += 3601
+    with pytest.raises(AuthUnavailableError):
+        await verifier.verify(_sign(rsa_key, kid="rsa-1"))
+
+
+@respx.mock
+async def test_jwks_unknown_kid_during_outage_is_unavailable(
+    rsa_key: rsa.RSAPrivateKey, jwks_body: dict[str, Any]
+) -> None:
+    respx.get(JWKS_URL).mock(side_effect=[httpx.Response(200, json=jwks_body), httpx.Response(503)])
+    clock = FakeClock()
+    verifier = JwksVerifier(SUPABASE_URL, clock=clock)
+    await verifier.verify(_sign(rsa_key, kid="rsa-1"))
+    clock.now += 60
+    with pytest.raises(AuthUnavailableError):
+        await verifier.verify(_sign(rsa_key, kid="rotated-kid"))
+
+
+@respx.mock
+async def test_jwks_concurrent_cold_start_fetches_once(
+    rsa_key: rsa.RSAPrivateKey, jwks_body: dict[str, Any]
+) -> None:
+    async def slow_jwks(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0.05)
+        return httpx.Response(200, json=jwks_body)
+
+    route = respx.get(JWKS_URL).mock(side_effect=slow_jwks)
+    verifier = JwksVerifier(SUPABASE_URL)
+    tokens = [_sign(rsa_key, kid="rsa-1") for _ in range(10)]
+    results = await asyncio.gather(*(verifier.verify(t) for t in tokens))
+    assert len(results) == 10
+    assert route.call_count == 1

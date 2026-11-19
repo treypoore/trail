@@ -56,6 +56,7 @@ __all__ = [
     "ConceptMention",
     "ConceptStatus",
     "Correction",
+    "DeletedUser",
     "EdgeOrigin",
     "Goal",
     "Job",
@@ -597,6 +598,21 @@ class UsageDaily(Base):
     tutor_questions: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     report_generations: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default=text("0")
+    )
+
+
+class DeletedUser(Base):
+    """Tombstone for a deleted account: blocks JIT re-provisioning from a still-valid token.
+
+    Holds only the auth user id (no PII) and is not user data, so it is neither exported nor
+    counted as "rows left" after deletion. Supabase never reuses auth user ids.
+    """
+
+    __tablename__ = "deleted_users"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    deleted_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
 
 

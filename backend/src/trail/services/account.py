@@ -32,9 +32,23 @@ ADMIN_TIMEOUT_SECONDS = 10.0
 
 
 # --------------------------------------------------------------------------- profile/settings
+class AccountDeletedError(Exception):
+    """The caller's account was deleted (tombstoned); its tokens must not re-create it."""
+
+
 async def provision_user(session: AsyncSession, user_id: uuid.UUID, email: str) -> None:
-    """Create ``app.users`` for a verified caller on first sight (race-safe, idempotent)."""
-    await UserRepository(session).upsert(user_id, email)
+    """Ensure ``app.users`` exists for a verified caller (JIT provisioning).
+
+    Reads first, so the common case is one SELECT and no write. A missing row is created with
+    ``INSERT ... ON CONFLICT DO NOTHING`` (safe under concurrent first requests), unless the id
+    is tombstoned, in which case :class:`AccountDeletedError` is raised and nothing is written.
+    """
+    repo = UserRepository(session)
+    if await repo.get(user_id) is not None:
+        return
+    if await repo.is_tombstoned(user_id):
+        raise AccountDeletedError(str(user_id))
+    await repo.upsert(user_id, email)
     await session.commit()
 
 
@@ -115,6 +129,8 @@ class AuthAdminError(Exception):
 
 
 class AuthAdmin(Protocol):
+    def is_configured(self) -> bool: ...
+
     async def delete_user(self, user_id: uuid.UUID) -> None: ...
 
 
@@ -131,6 +147,9 @@ class SupabaseAuthAdmin:
         self._base = supabase_url.rstrip("/")
         self._key = service_role_key
         self._timeout = timeout_seconds
+
+    def is_configured(self) -> bool:
+        return bool(self._key.get_secret_value())
 
     async def delete_user(self, user_id: uuid.UUID) -> None:
         key = self._key.get_secret_value()
@@ -152,6 +171,9 @@ class SupabaseAuthAdmin:
 class NoopAuthAdmin:
     """Test mode (``AUTH_TEST_MODE``): there is no Supabase auth user to delete."""
 
+    def is_configured(self) -> bool:
+        return True
+
     async def delete_user(self, user_id: uuid.UUID) -> None:
         return None
 
@@ -163,11 +185,20 @@ def build_auth_admin(settings: Settings) -> AuthAdmin:
 
 
 async def delete_account(session: AsyncSession, admin: AuthAdmin, user_id: uuid.UUID) -> None:
-    """Hard-delete every row for the user, commit, then delete the Supabase auth user.
+    """Hard-delete every row for the user, tombstone the id, commit, then delete the auth user.
 
-    If the admin call fails after the commit, raise 502 ``account_delete_incomplete``. A retry is
-    safe: the next request re-provisions an empty ``app.users`` row, which is deleted again.
+    - Admin API not configured: 503 ``auth_unavailable`` before any DB write.
+    - Admin call fails after the commit: 502 ``account_delete_incomplete``. A retry is safe:
+      DELETE /me accepts a tombstoned caller, the DB delete is a no-op, and the admin call is
+      repeated (a 404 from Supabase counts as done).
     """
+    if not admin.is_configured():
+        log.error("account_delete_unavailable", reason="auth admin not configured")
+        raise AppError(
+            "auth_unavailable",
+            "Account deletion is temporarily unavailable. Nothing was deleted; try again later.",
+            503,
+        )
     await UserRepository(session).delete(user_id)
     await session.commit()
     try:

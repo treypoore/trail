@@ -14,6 +14,7 @@ Every failure is a 401 with a generic message; the reason is logged, the token n
 
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 from collections.abc import Callable
@@ -31,7 +32,7 @@ from trail.config import Settings
 from trail.db.session import get_session
 from trail.errors import AppError
 from trail.logging import get_logger
-from trail.services.account import provision_user
+from trail.services.account import AccountDeletedError, provision_user
 
 log = get_logger("trail.auth")
 
@@ -39,6 +40,7 @@ ALLOWED_ALGORITHMS: frozenset[str] = frozenset({"RS256", "ES256"})
 AUDIENCE = "authenticated"
 REQUIRED_ROLE = "authenticated"
 JWKS_TTL_SECONDS = 600.0
+JWKS_STALE_GRACE_SECONDS = 3600.0
 MIN_REFETCH_SECONDS = 30.0
 JWKS_TIMEOUT_SECONDS = 5.0
 LEEWAY_SECONDS = 10
@@ -101,12 +103,16 @@ def decode_and_check(token: str, key: Any, algorithm: str, issuer: str) -> Token
         raise InvalidTokenError(type(exc).__name__) from exc
     if claims.get("role") != REQUIRED_ROLE:
         raise InvalidTokenError("role is not authenticated")
+    if claims.get("is_anonymous") is True:
+        raise InvalidTokenError("anonymous sign-ins are not accepted")
     try:
         sub = uuid.UUID(str(claims["sub"]))
     except ValueError as exc:
         raise InvalidTokenError("sub is not a uuid") from exc
     email = claims.get("email")
-    return TokenClaims(sub=sub, email=email if isinstance(email, str) else "")
+    if not isinstance(email, str) or not email.strip():
+        raise InvalidTokenError("missing email")
+    return TokenClaims(sub=sub, email=email)
 
 
 class StaticKeyVerifier:
@@ -124,7 +130,16 @@ class StaticKeyVerifier:
 
 
 class JwksVerifier:
-    """Verifies Supabase tokens against the project's JWKS (cached, refetched on unknown kid)."""
+    """Verifies Supabase tokens against the project's JWKS.
+
+    - Keys are cached for ``ttl_seconds`` and refetched when a token names an unknown ``kid``.
+    - Fetch attempts (successful or not) are throttled to one per ``min_refetch_seconds``, so
+      random kids or an outage cannot hammer the endpoint.
+    - If a TTL refresh fails, keys fetched within ``stale_grace_seconds`` keep being served.
+      An unknown kid during an outage is a 503 (it cannot be verified), never a silent 401.
+    - Fetches are serialized with an ``asyncio.Lock`` (re-created per event loop, since a Lambda
+      container may run successive invocations on different loops).
+    """
 
     def __init__(
         self,
@@ -132,15 +147,27 @@ class JwksVerifier:
         *,
         ttl_seconds: float = JWKS_TTL_SECONDS,
         min_refetch_seconds: float = MIN_REFETCH_SECONDS,
+        stale_grace_seconds: float = JWKS_STALE_GRACE_SECONDS,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._issuer = issuer_for(supabase_url)
         self.jwks_url = self._issuer + "/.well-known/jwks.json"
         self._ttl = ttl_seconds
         self._min_refetch = min_refetch_seconds
+        self._grace = stale_grace_seconds
         self._clock = clock
         self._keys: dict[str, jwt.PyJWK] = {}
         self._fetched_at: float | None = None
+        self._last_attempt_at: float | None = None
+        self._lock_obj: asyncio.Lock | None = None
+        self._lock_loop: asyncio.AbstractEventLoop | None = None
+
+    def _lock(self) -> asyncio.Lock:
+        loop = asyncio.get_running_loop()
+        if self._lock_obj is None or self._lock_loop is not loop:
+            self._lock_obj = asyncio.Lock()
+            self._lock_loop = loop
+        return self._lock_obj
 
     async def _fetch(self) -> None:
         try:
@@ -167,20 +194,56 @@ class JwksVerifier:
         self._fetched_at = self._clock()
         log.info("jwks_fetched", key_count=len(keys))
 
-    def _is_stale(self) -> bool:
-        return self._fetched_at is None or self._clock() - self._fetched_at >= self._ttl
+    def _age(self) -> float | None:
+        return None if self._fetched_at is None else self._clock() - self._fetched_at
 
-    def _may_refetch(self) -> bool:
-        return self._fetched_at is None or self._clock() - self._fetched_at >= self._min_refetch
+    def _is_stale(self) -> bool:
+        age = self._age()
+        return age is None or age >= self._ttl
+
+    def _within_grace(self) -> bool:
+        age = self._age()
+        return age is not None and age < self._grace
+
+    def _may_attempt(self) -> bool:
+        return (
+            self._last_attempt_at is None
+            or self._clock() - self._last_attempt_at >= self._min_refetch
+        )
+
+    async def _refresh_if_stale(self) -> None:
+        if not self._is_stale():
+            return
+        # Decide under the lock, so coroutines arriving mid-fetch wait for its result instead of
+        # seeing the throttle and failing.
+        async with self._lock():
+            if not self._is_stale():
+                return  # refreshed by another coroutine while this one waited
+            if self._may_attempt():
+                self._last_attempt_at = self._clock()
+                try:
+                    await self._fetch()
+                    return
+                except AuthUnavailableError:
+                    if not self._within_grace():
+                        raise
+            if self._within_grace():
+                log.warning("jwks_serving_stale_keys", age_s=round(self._age() or 0.0))
+                return
+            raise AuthUnavailableError("JWKS unavailable")
+
+    async def _refetch_for_unknown_kid(self, kid: str) -> None:
+        async with self._lock():
+            if kid in self._keys or not self._may_attempt():
+                return
+            self._last_attempt_at = self._clock()
+            await self._fetch()  # failure -> AuthUnavailableError (503): cannot verify this kid
 
     async def _key_for(self, kid: str) -> jwt.PyJWK | None:
-        if self._is_stale():
-            await self._fetch()
-        jwk = self._keys.get(kid)
-        if jwk is None and self._may_refetch():
-            await self._fetch()
-            jwk = self._keys.get(kid)
-        return jwk
+        await self._refresh_if_stale()
+        if kid not in self._keys:
+            await self._refetch_for_unknown_kid(kid)
+        return self._keys.get(kid)
 
     async def verify(self, token: str) -> TokenClaims:
         header = _unverified_header(token)
@@ -243,6 +306,14 @@ async def get_current_user(
     claims: TokenClaims = Depends(get_verified_claims),
     session: AsyncSession = Depends(get_session),
 ) -> CurrentUser:
-    """The verified caller. JIT-provisions ``app.users`` (race-safe upsert) on every request."""
-    await provision_user(session, claims.sub, claims.email)
+    """The verified caller. JIT-provisions ``app.users`` on first sight.
+
+    A deleted (tombstoned) account gets 401 and is not re-created, even with a token that is
+    still within its lifetime.
+    """
+    try:
+        await provision_user(session, claims.sub, claims.email)
+    except AccountDeletedError as exc:
+        log.info("auth_rejected", reason="account deleted")
+        raise _unauthorized("This account has been deleted") from exc
     return CurrentUser(id=claims.sub, email=claims.email)

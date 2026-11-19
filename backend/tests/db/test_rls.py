@@ -8,6 +8,7 @@ row exists for every table.
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 import pytest
@@ -15,12 +16,17 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from trail.db.models import USER_OWNED_MODELS, User
+from trail.db.models import USER_OWNED_MODELS, DeletedUser, User
 
 from ..conftest import TestUser
 from ..seed import seed_full_account
 
-APP_TABLES = ["users", *(m.__table__.name for m in USER_OWNED_MODELS)]
+APP_TABLES = [
+    "users",
+    *(m.__table__.name for m in USER_OWNED_MODELS),
+    "deleted_users",
+    "alembic_version",
+]
 
 
 async def _ensure_supabase_roles(session: AsyncSession) -> None:
@@ -45,7 +51,7 @@ async def _ensure_supabase_roles(session: AsyncSession) -> None:
 
 
 def test_rls_test_covers_every_table() -> None:
-    assert len(APP_TABLES) == 16
+    assert len(APP_TABLES) == 18
     assert User.__table__.name == "users"
 
 
@@ -54,6 +60,8 @@ async def test_supabase_roles_read_nothing(
     db_session: AsyncSession, user_a: TestUser, role: str
 ) -> None:
     await seed_full_account(db_session, user_a.id)
+    db_session.add(DeletedUser(id=uuid.uuid4()))
+    await db_session.flush()
     await _ensure_supabase_roles(db_session)
 
     # Sanity: as the owner (superuser in Docker) every table has a row.

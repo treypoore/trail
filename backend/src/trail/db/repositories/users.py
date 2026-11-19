@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from trail.db.models import USER_OWNED_MODELS, LlmCall, User
+from trail.db.models import USER_OWNED_MODELS, DeletedUser, LlmCall, User
 from trail.db.repositories.base import UserScopedRepository
 
 # Derived/bulky columns left out of exports: embeddings and the generated full-text vector.
@@ -47,14 +47,23 @@ class UserRepository(UserScopedRepository):
             return None
         return await self.get(user_id)
 
+    async def is_tombstoned(self, user_id: uuid.UUID) -> bool:
+        stmt = select(DeletedUser.id).where(DeletedUser.id == user_id)
+        return (await self.session.execute(stmt)).first() is not None
+
     async def delete(self, user_id: uuid.UUID) -> None:
-        """Hard-delete the user and all their data.
+        """Hard-delete the user and all their data, and record a tombstone (same transaction).
 
         ``app.llm_calls`` has no FK (ARCHITECTURE §4) so it is deleted explicitly; every other
-        user-owned table cascades from ``app.users``.
+        user-owned table cascades from ``app.users``. Idempotent: a repeat call is a no-op.
         """
         await self.session.execute(delete(LlmCall).where(LlmCall.user_id == user_id))
         await self.session.execute(delete(User).where(User.id == user_id))
+        await self.session.execute(
+            insert(DeletedUser)
+            .values(id=user_id)
+            .on_conflict_do_nothing(index_elements=[DeletedUser.id])
+        )
 
     async def export(self, user_id: uuid.UUID, section: str) -> AsyncIterator[dict[str, Any]]:
         """Stream one export section's rows for ``user_id`` as plain dicts.

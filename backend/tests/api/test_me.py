@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import json
 import uuid
@@ -14,12 +15,13 @@ import pytest
 import respx
 from fastapi import FastAPI
 from pydantic import SecretStr
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from trail.db.models import User
+from trail.auth import JwksVerifier
+from trail.db.models import DeletedUser, User
 from trail.db.repositories.users import export_sections
-from trail.services.account import SupabaseAuthAdmin
+from trail.services.account import AccountDeletedError, SupabaseAuthAdmin, provision_user
 
 from ..conftest import TestUser, auth_headers
 from ..seed import count_rows_for_user, seed_full_account
@@ -60,6 +62,9 @@ async def test_non_bearer_scheme_is_401(api_client: httpx.AsyncClient) -> None:
         ({"role": "anon"}, "anon role"),
         ({"role": "service_role"}, "service role"),
         ({"role": None}, "no role"),
+        ({"extra": {"is_anonymous": True}}, "anonymous sign-in"),
+        ({"email": None}, "missing email"),
+        ({"email": ""}, "empty email"),
     ],
 )
 async def test_invalid_tokens_are_401(
@@ -274,9 +279,31 @@ async def test_delete_removes_every_row_and_returns_204(
     assert resp.content == b""
 
     db_session.expire_all()
+    # count_rows_for_user covers app.users and every user-owned table. It deliberately excludes
+    # app.deleted_users: the tombstone holds only the auth id (no PII, not user data) and must
+    # survive deletion so a still-valid token cannot re-create the account.
     after = await count_rows_for_user(db_session, user_a.id)
     assert after == dict.fromkeys(before, 0), f"rows left for deleted user: {after}"
+    assert await db_session.get(DeletedUser, user_a.id) is not None
     assert await count_rows_for_user(db_session, user_b.id) == b_before
+    assert await db_session.get(DeletedUser, user_b.id) is None
+
+
+async def test_deleted_account_token_cannot_reprovision(
+    api_client: httpx.AsyncClient, user_a: TestUser, db_session: AsyncSession
+) -> None:
+    resp = await api_client.request("DELETE", ME, headers=user_a.headers, json=CONFIRM)
+    assert resp.status_code == 204
+    for method, path, body in (
+        ("GET", ME, None),
+        ("PATCH", ME, {"daily_new_card_limit": 5}),
+        ("GET", f"{ME}/export", None),
+    ):
+        again = await api_client.request(method, path, headers=user_a.headers, json=body)
+        _assert_envelope(again, 401, "unauthorized")
+    db_session.expire_all()
+    assert await db_session.get(User, user_a.id) is None
+    assert set((await count_rows_for_user(db_session, user_a.id)).values()) == {0}
 
 
 @pytest.mark.parametrize(
@@ -381,17 +408,69 @@ async def test_delete_retry_after_admin_failure_is_idempotent(
     body = {"confirm": "DELETE"}
     first = await api_client.request("DELETE", ME, headers=user_a.headers, json=body)
     assert first.status_code == 502
+    # Tombstoned now: GET /me is refused, but DELETE /me still accepts the retry.
+    blocked = await api_client.get(ME, headers=user_a.headers)
+    assert blocked.status_code == 401
     second = await api_client.request("DELETE", ME, headers=user_a.headers, json=body)
     assert second.status_code == 204
     db_session.expire_all()
     assert await db_session.get(User, user_a.id) is None
+    assert await db_session.get(DeletedUser, user_a.id) is not None
 
 
-async def test_delete_without_service_role_key_is_502(
-    api_app: FastAPI, api_client: httpx.AsyncClient, user_a: TestUser
+@respx.mock
+async def test_delete_without_service_role_key_is_503_and_deletes_nothing(
+    api_app: FastAPI, api_client: httpx.AsyncClient, user_a: TestUser, db_session: AsyncSession
 ) -> None:
+    await seed_full_account(db_session, user_a.id)
+    before = await count_rows_for_user(db_session, user_a.id)
     _use_real_admin(api_app, key="")
-    resp = await api_client.request(
-        "DELETE", ME, headers=user_a.headers, json={"confirm": "DELETE"}
-    )
-    _assert_envelope(resp, 502, "account_delete_incomplete")
+    resp = await api_client.request("DELETE", ME, headers=user_a.headers, json=CONFIRM)
+    _assert_envelope(resp, 503, "auth_unavailable")
+    assert len(respx.calls) == 0  # the admin API is never called
+    db_session.expire_all()
+    assert await count_rows_for_user(db_session, user_a.id) == before
+    assert await db_session.get(DeletedUser, user_a.id) is None
+    assert (await api_client.get(ME, headers=user_a.headers)).status_code == 200
+
+
+@respx.mock
+async def test_jwks_outage_is_503_auth_unavailable(
+    api_app: FastAPI, api_client: httpx.AsyncClient, make_token: TokenFactory
+) -> None:
+    jwks = JwksVerifier(SUPABASE)
+    api_app.state.token_verifier = jwks
+    respx.get(jwks.jwks_url).mock(return_value=httpx.Response(503))
+    resp = await api_client.get(ME, headers=auth_headers(make_token(uuid.uuid4())))
+    _assert_envelope(resp, 503, "auth_unavailable")
+
+
+async def test_concurrent_first_requests_create_one_user(db_engine: AsyncEngine) -> None:
+    """Race-safe JIT provisioning on separate connections (committed; cleaned up after)."""
+    user_id = uuid.uuid4()
+    factory = async_sessionmaker(db_engine, expire_on_commit=False)
+
+    async def first_request() -> None:
+        async with factory() as session:
+            await provision_user(session, user_id, "race@example.com")
+
+    try:
+        await asyncio.gather(*(first_request() for _ in range(8)))
+        async with factory() as session:
+            count = await session.scalar(
+                select(func.count()).select_from(User).where(User.id == user_id)
+            )
+        assert count == 1
+    finally:
+        async with factory() as session:
+            await session.execute(delete(User).where(User.id == user_id))
+            await session.commit()
+
+
+async def test_provision_refuses_tombstoned_id(db_session: AsyncSession) -> None:
+    user_id = uuid.uuid4()
+    db_session.add(DeletedUser(id=user_id))
+    await db_session.flush()
+    with pytest.raises(AccountDeletedError):
+        await provision_user(db_session, user_id, "gone@example.com")
+    assert await db_session.get(User, user_id) is None

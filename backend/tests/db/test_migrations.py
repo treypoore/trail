@@ -17,6 +17,7 @@ from trail.db.base import Base
 from ..db_utils import alembic_config, run_in_thread
 
 EXPECTED_TABLES = {
+    "deleted_users",
     "users",
     "goals",
     "sources",
@@ -114,16 +115,17 @@ async def test_schema_objects_exist(db_session: AsyncSession) -> None:
     assert "WHERE (status = 'active'" in indexes["concepts_unique_active"]
 
 
-async def test_rls_enabled_on_every_app_table(db_session: AsyncSession) -> None:
+async def test_rls_enabled_on_every_app_relation(db_session: AsyncSession) -> None:
+    # Every ordinary table in `app`, alembic_version included, must have RLS (and no policies).
     rows = await db_session.execute(
         text(
             "SELECT c.relname, c.relrowsecurity FROM pg_class c"
             " JOIN pg_namespace n ON n.oid = c.relnamespace"
-            " WHERE n.nspname = 'app' AND c.relkind = 'r' AND c.relname <> 'alembic_version'"
+            " WHERE n.nspname = 'app' AND c.relkind = 'r'"
         )
     )
     flags = {r.relname: r.relrowsecurity for r in rows}
-    assert set(flags) == EXPECTED_TABLES
+    assert set(flags) == EXPECTED_TABLES | {"alembic_version"}
     assert all(flags.values()), f"RLS disabled on: {[t for t, on in flags.items() if not on]}"
     policies = await db_session.scalar(
         text("SELECT count(*) FROM pg_policies WHERE schemaname = 'app'")
@@ -173,4 +175,4 @@ async def test_downgrade_base_then_upgrade_head(migrated_db: str, db_engine: Asy
         )
         version = await conn.scalar(text("SELECT version_num FROM app.alembic_version"))
     assert tables == EXPECTED_TABLES | {"alembic_version"}
-    assert version == "0001_initial"
+    assert version == "0002_deleted_users"

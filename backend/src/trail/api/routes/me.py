@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from trail.api.deps import get_auth_admin
 from trail.api.schemas.me import DeleteAccountRequest, MeResponse, MeUpdate
-from trail.auth import CurrentUser, get_current_user
+from trail.auth import CurrentUser, TokenClaims, get_current_user, get_verified_claims
 from trail.db.session import SessionFactory, get_session, get_session_factory
 from trail.errors import ErrorEnvelope
 from trail.services import account
@@ -66,13 +66,19 @@ async def export_me(
     "",
     status_code=204,
     response_class=Response,
-    responses={422: {"model": ErrorEnvelope}, 502: {"model": ErrorEnvelope}},
+    responses={
+        422: {"model": ErrorEnvelope},
+        502: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
+    },
 )
 async def delete_me(
     body: DeleteAccountRequest = Body(...),
-    user: CurrentUser = Depends(get_current_user),
+    # Verified claims, not CurrentUser: a retry after a partial failure (502) comes from an
+    # already-tombstoned account, which CurrentUser would reject.
+    claims: TokenClaims = Depends(get_verified_claims),
     session: AsyncSession = Depends(get_session),
     admin: AuthAdmin = Depends(get_auth_admin),
 ) -> Response:
-    await account.delete_account(session, admin, user.id)
+    await account.delete_account(session, admin, claims.sub)
     return Response(status_code=204)
