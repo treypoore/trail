@@ -64,7 +64,7 @@ Deadline mode (James, 2026-11-19):
 ## Approvals queued for James
 _Approve these in one pass. Unblocked work continues meanwhile._
 - [x] G1.3: **password login ✅ verified by James (2026-11-19). It is the primary path.** The magic link is a **known issue, BUG-001** (`docs/BUGS.md`): `/auth/callback` (e816760) now catches the failure, but Supabase reports "expired or already used" even when the link is clicked within a minute. James asked for no more magic-link tries tonight; the investigation moves to Phase 9A.
-- [x] (approved by James 2026-11-19; key is set, Trail-only, with a spend limit) Phase 2: confirm `OPENAI_API_KEY` is set in `.env` (Trail-only key with a spend limit), and approve **one real-embedding smoke run** in `make dev`: one short note, a few cents at most. Until then, tests and the verifier use the fake embedder (`AI_FAKE=true`).
+- [x] (approved by James 2026-11-19; key is set, Trail-only, with a spend limit) Phase 2: confirm `OPENAI_API_KEY` is set in `.env` (Trail-only key with a spend limit), and approve **one real-embedding smoke run** in `make dev`: one short note, a few cents at most. Until then, tests and the verifier use the fake embedder (`AI_FAKE=true`). **Done 2026-11-19 07:09 UTC:** James added a note in the UI, and it reached Ready. The dev DB shows 1 chunk with a 1536-d embedding and 0 nulls; `llm_calls` has `embed_chunks`, provider `openai`, `text-embedding-3-small`, 361 tokens, ok, $0.000007, 1593 ms.
 
 ## Open questions for James
 _None open._ Resolved 2026-11-19 by James (Phase 1):
