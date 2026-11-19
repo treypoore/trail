@@ -68,10 +68,11 @@ Deadline mode (James, 2026-11-19):
 - All other Phase 3–5 work is approved.
 - **Still gated (ask first):** `git push`, `supabase` commands, AWS/Amplify (`npx ampx`, `npx cdk`) and anything touching secrets.
 
-**Eval spend so far:** ~$0.006 of the $3.00 cap (2 real ingest runs, 2026-11-19: $0.0022 + $0.0033).
+**Eval spend so far:** ~$0.41 of the $3.00 cap (4 real ingest runs on 2026-11-19: $0.0022, $0.0033, ~$0.20 and ~$0.20).
 
 _Approve these in one pass. Unblocked work continues meanwhile._
 - [x] G1.3: **password login ✅ verified by James (2026-11-19). It is the primary path.** The magic link is a **known issue, BUG-001** (`docs/BUGS.md`): `/auth/callback` (e816760) now catches the failure, but Supabase reports "expired or already used" even when the link is clicked within a minute. James asked for no more magic-link tries tonight; the investigation moves to Phase 9A.
+- [ ] **Phase 4 manual gate (not blocking):** do a 10-card session on the demo material at http://localhost:5173/review and give a thumbs up or down on card quality (logged in BUILD_LOG as user feedback). Cards exist for any source added after the Phase 4 build; paste a note or a transcript first.
 - [x] (approved by James 2026-11-19; key is set, Trail-only, with a spend limit) Phase 2: confirm `OPENAI_API_KEY` is set in `.env` (Trail-only key with a spend limit), and approve **one real-embedding smoke run** in `make dev`: one short note, a few cents at most. Until then, tests and the verifier use the fake embedder (`AI_FAKE=true`). **Done 2026-11-19 07:09 UTC:** James added a note in the UI, and it reached Ready. The dev DB shows 1 chunk with a 1536-d embedding and 0 nulls; `llm_calls` has `embed_chunks`, provider `openai`, `text-embedding-3-small`, 361 tokens, ok, $0.000007, 1593 ms.
 
 ## Open questions for James
@@ -109,6 +110,13 @@ Earlier, resolved 2026-11-19 by James (Phase 0):
 - `ConceptExtraction.concepts` cap is 15 (AI_SPEC §3 said 12), matching the v2 prompt.
 - The shared `ai/providers` search_path issue: on a fresh DB where pgvector lands in the `extensions` schema, `nearest_active` fails under the test engine (`vector <=> unknown`). Check on Supabase in Phase 6.
 - `tests/test_worker_local.py::test_build_deps_uses_worker_url_and_fake_ai` hard-codes `trail_test`.
+
+## Phase 4 follow-ups
+- `llm_calls.error` doesn't record the count of cards dropped by the guards (AI_SPEC §5 asks for `dropped=n`). Counts are in the `cards_stored` log line, `CardStats` and the eval report.
+- Card dedupe re-embeds existing same-concept prompts on each card step (no card embeddings are stored). Fine at this scale.
+- The shared e2e user's daily new-card cap counts rated cards, so a long-lived `trail_test` DB can starve the review queue. The review E2E now raises the cap and deletes its note afterwards.
+- `app-shell.spec` "every section is reachable" failed in a few runs because the page rendered unstyled (a Vite dev-server transient). The spec now picks the nav by viewport. The root cause of the unstyled page was not found.
+- `ReviewPage` `?limit=` (1–50) has no Vitest coverage yet.
 
 ## Known bugs
 - **BUG-001** (open, owned by 9A): magic-link sign-in always reports "expired or already used". Hypotheses: StrictMode double exchange, an email scanner pre-consuming the link, or a missing PKCE verifier. Password login is unaffected. Details are in `docs/BUGS.md`.
