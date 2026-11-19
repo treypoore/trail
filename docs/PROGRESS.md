@@ -4,7 +4,7 @@ The agents update this file at the end of every phase and whenever they get bloc
 
 ## Current status
 - **Mode:** DEADLINE MODE (James, 2026-11-19). 5.3, 5.4 and 6.2 are due 2026-11-19 22:00. Run order: 1 → 2 → 3 → 4 → 5 → 6 → 9A. Phases 7, 8, 9 and 10 are deferred to v1.1.
-- **Current phase:** Phase 5 ✅ verified. **R1 feature-complete locally** (login → add → ready → review → tutor with citation). Next: Phase 6 (deploy R1; cloud actions gated on James)
+- **Current phase:** Phase 5 ✅ verified. **R1 feature-complete locally** (login → add → ready → review → tutor with citation). Phase 6 in progress: deploy artifacts built and verified offline (d806771, fix 24af228); waiting on James's cloud gates
 - **Last verified:** Phase 5 on 2026-11-19 (verifier: AC5.1–AC5.6 PASS at 260bc07, plus the R1 local checkpoint). Before that, Phase 4 (AC4.1–AC4.6 PASS at a8c459c) and Phase 3 (AC3.1–AC3.5 PASS at 7de44fb) and Phase 2 (AC2.1–AC2.7 PASS at 4944d0b) and Phase 1 on 2026-11-19 (verifier: AC1.1, 1.2, 1.3, 1.5 PASS and AC1.4 Playwright PASS at 4ceeb4d; the G1.3 manual login is pending)
 - **Live URLs:** web: n/a · API: n/a
 - **Release:** R1 ✅ local · ☐ deployed  |  R2 ☐ local · ☐ deployed
@@ -18,7 +18,7 @@ The agents update this file at the end of every phase and whenever they get bloc
 | 3 Concepts | ✅ | 2026-11-19 | `phase-3` | 525 backend + 140 frontend tests, 32 E2E; E6 90/86/100%, E8 0 fails; relations cut; E7 recall 67% (soft) |
 | 4 Review (FSRS) | ✅ (10-card quality gate pending) | 2026-11-19 | `phase-4` | 591 backend + 162 frontend tests, 34 E2E; migration 0004; fixture 01 → 20 cards, 60/60 stored cards pass evidence; MCQ cut |
 | 5 Tutor | ✅ (James's 3 tutor questions pending) | 2026-11-19 | `phase-5` | 655 backend + 177 frontend tests, 38 E2E; migration 0005; E1 100%, E8 0 fails, E4 100/100, E5 0.95, E9 100% |
-| 6 Deploy R1 | ☐ (runs after 5 in deadline mode) | | | |
+| 6 Deploy R1 | 🔧 offline half verified; cloud gates pending | | | Bundle 132 MB; migrate smoke passes in the Lambda image (public + extensions); AC6.1–6.6 pending deploy |
 | 7 Map | ⏸ deferred to v1.1 | | | |
 | 8 Goals + report | ⏸ deferred to v1.1 (includes the Settings "Goal" field) | | | |
 | 9A Local test + security pass (5.4) | ☐ | | | |
@@ -146,6 +146,12 @@ The repo lives in `~/Desktop`, and iCloud "Desktop & Documents" sync is on. macO
 - **Repaired by the orchestrator:** `.git/HEAD` was rewritten as `ref: refs/heads/main` (21 bytes, matching `refs/heads/main` = d00af17 and the reflog); the four tracked files were restored from `HEAD` and verified byte-for-byte by `git hash-object` (their mtimes were all older than the last clean commit). History was never damaged.
 - **Not repairable by an agent:** `.env` (not in git; agents may not read it). `.git/HEAD` still carries the dataless flag though it reads correctly. **James must re-materialize `.env`** (see the open item below) and should stop iCloud from evicting this folder.
 - Impact: the 8 `test_repo_hygiene` failures reported by the backend engineer at 04:06 were caused by this, not by code.
+
+## Phase 6 offline verification (2026-11-19)
+- The verifier found one **blocking** defect: the bundled migrate Lambda couldn't find its migrations (`cp -R backend/alembic` landed inside the installed alembic library package), so the first deploy would have rolled back. Fixed in 24af228 (migrations ship as `trail_migrations/`); the orchestrator re-ran `make lambda-smoke` itself: the migrate handler reaches `0005_tutor_partial` twice in the Lambda image, with pgvector in `public` and in `extensions`.
+- Everything else checked offline passed: CDK template (secrets as names only, least-privilege IAM, DLQ, throttling 20/40, keep-alive on / weekly off, 29 s API timeout), handler behavior in the Lambda image, export 413 cap, Lambda test-mode refusal, pgvector in `extensions` (92 tests), gitleaks over 52 commits, 724 + 183 tests, 38 E2E.
+- Likely first-build risks still unconfirmed: Node 22 on the Amplify build image, the `amplify_outputs.json` location (fallback in place), the Amplify deploy role's permissions, `import.meta.url` under ampx's loader, the pinned GitHub Action versions.
+- `DATABASE_URL_MIGRATE` must be the Supabase **session pooler** URL (port 5432); the direct `db.<ref>.supabase.co` host is IPv6-only and Lambda can't reach it.
 
 ## Known bugs
 - **BUG-001** (open, owned by 9A): magic-link sign-in always reports "expired or already used". Hypotheses: StrictMode double exchange, an email scanner pre-consuming the link, or a missing PKCE verifier. Password login is unaffected. Details are in `docs/BUGS.md`.
