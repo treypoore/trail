@@ -3,14 +3,19 @@
 Interface note: AI_SPEC §1 sketches ``embed(texts, *, purpose, user_id) -> list[list[float]]``.
 The Phase 2 orchestrator fixed the embedding interface below instead: providers return an
 ``EmbeddingResult`` (vectors plus usage) and the caller writes the ``app.llm_calls`` row via
-``trail.ai.call_log.log_llm_call``, because providers hold no DB session. The LLM provider
-protocol arrives in Phase 3 with ``ai/structured.py``.
+``trail.ai.call_log.log_llm_call``, because providers hold no DB session.
+
+Phase 3 LLM interface (also fixed by the orchestrator, departing from the AI_SPEC §1 sketch):
+``LLMProvider.structured(...) -> StructuredRaw``. Providers neither validate against the Pydantic
+schema nor log; ``trail.ai.structured.call_structured`` does both, once per attempt.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
+
+from pydantic import BaseModel
 
 
 @dataclass(slots=True)
@@ -41,3 +46,44 @@ class EmbeddingProviderError(RuntimeError):
         super().__init__(message)
         self.code = code
         self.retryable = retryable
+
+
+@dataclass(slots=True)
+class StructuredRaw:
+    """One raw structured-output response. ``data`` is the parsed JSON when the text parsed as a
+    JSON object (a convenience); validation always runs on ``raw_text``."""
+
+    data: dict[str, Any] | None
+    raw_text: str
+    model: str
+    input_tokens: int
+    output_tokens: int
+    cache_read_tokens: int
+    latency_ms: int
+    stop_reason: str | None
+
+
+class LLMProviderError(RuntimeError):
+    """An LLM call failed. ``code`` is safe to store and show (for example ``llm_rate_limited``,
+    ``llm_refused``); it never holds provider response bodies, keys or source text."""
+
+    def __init__(self, code: str, message: str = "", *, retryable: bool = False) -> None:
+        super().__init__(message or code)
+        self.code = code
+        self.retryable = retryable
+
+
+@runtime_checkable
+class LLMProvider(Protocol):
+    provider_name: str
+
+    async def structured(
+        self,
+        *,
+        purpose: str,
+        model: str,
+        system: str,
+        messages: list[dict[str, Any]],
+        schema: type[BaseModel],
+        max_tokens: int,
+    ) -> StructuredRaw: ...

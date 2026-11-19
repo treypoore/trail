@@ -16,7 +16,8 @@ import time
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from trail.ai.providers import get_embedding_provider
+from trail.ai.providers import build_llm, get_embedding_provider
+from trail.ai.providers.base import AIConfigurationError
 from trail.config import Settings, get_settings
 from trail.db.session import create_engine, create_session_factory
 from trail.logging import configure_logging, get_logger
@@ -70,10 +71,16 @@ async def run(
 
 def build_deps(settings: Settings) -> tuple[WorkerDeps, AsyncEngine]:
     engine = create_engine(settings, settings.worker_database_url)
+    try:
+        llm = build_llm(settings)
+    except AIConfigurationError:
+        llm = None  # sources needing AI fail with ai_unavailable; the worker still runs
+        log.warning("llm_not_configured")
     deps = WorkerDeps(
         settings=settings,
         session_factory=create_session_factory(engine),
         embedder=get_embedding_provider(settings),
+        llm=llm,
     )
     return deps, engine
 

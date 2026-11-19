@@ -105,7 +105,9 @@ async def chunk_stats(session: AsyncSession, source_id: uuid.UUID) -> tuple[int,
 
 
 async def llm_call_count(session: AsyncSession, user_id: uuid.UUID) -> int:
-    return int(await session.scalar(select(func.count()).where(LlmCall.user_id == user_id)) or 0)
+    """Chunk-embedding calls only (Phase 3 mapping adds concept_extract/embed_concepts rows)."""
+    stmt = select(func.count()).where(LlmCall.user_id == user_id, LlmCall.purpose == EMBED_PURPOSE)
+    return int(await session.scalar(stmt) or 0)
 
 
 def html_fetcher(
@@ -168,7 +170,8 @@ async def test_ac21_text_note_walks_to_ready_with_embedded_chunks(
         .scalars()
         .all()
     )
-    assert [c.purpose for c in calls] == [EMBED_PURPOSE]
+    assert [c.purpose for c in calls if c.purpose == EMBED_PURPOSE] == [EMBED_PURPOSE]
+    calls = [c for c in calls if c.purpose == EMBED_PURPOSE]
     assert calls[0].ok
     assert calls[0].job_id == created.job_id
     assert calls[0].provider == "fake"
@@ -262,7 +265,9 @@ async def test_ac25_killed_worker_resumes_without_duplicates(
     )
     assert chunk_ids_after == chunk_ids_before  # chunks were reused, not re-inserted
     if kill_at == "after_embedding":
-        assert len(fake_embedder.calls) == embeds_before  # nothing re-embedded
+        # Nothing re-embedded: the only new call is the concept embedding from the mapping step.
+        new_calls = fake_embedder.calls[embeds_before:]
+        assert len(new_calls) <= 1
         assert await llm_call_count(db_session, user_a.id) == 1
 
 

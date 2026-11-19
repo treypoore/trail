@@ -129,3 +129,7 @@ Agents: do not reverse a decision on your own. If evidence says one is wrong (a 
 ### D18. Paste-first onboarding
 - **Choice:** new users paste a source first and set a goal afterward (skippable).
 - **Why:** Deal's A/B plan flagged paste-first versus profile-first as the key onboarding question. For Trail the "aha" moment is seeing your own material become concepts and questions, so delay every form until after that moment.
+
+### D19. Structured output via native JSON-schema output, not a forced tool call (Phase 3)
+- **Choice:** the Anthropic adapter requests `output_config.format = {"type": "json_schema", ...}` (schema from `anthropic.transform_schema(Model)`) and parses the reply text with `Model.model_validate_json`. No forced `tool_choice`, no `temperature`; `effort="low"` for the fast model.
+- **Why:** a forced tool call returns HTTP 400 on `claude-sonnet-5-5`. This deliberately departs from AI_SPEC section 1 ("one forced tool"). The validate-retry-once contract (CLAUDE.md rule 1) and the logging are unchanged; on retry the previous assistant text is replayed unchanged plus a user message listing the validation errors.

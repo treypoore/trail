@@ -84,7 +84,7 @@ eval: ## Run docs/EVALS.md suites against real APIs (costs money; needs CONFIRM=
 	@if [ "$${CONFIRM:-}" != "1" ]; then \
 	  echo "Refusing to run without CONFIRM=1 (e.g. make eval CONFIRM=1 ONLY=ingest)."; exit 1; \
 	fi
-	@echo "make eval: not implemented until Phase 3 (first eval suite)." >&2; exit 1
+	cd $(BACKEND) && $(PY_RUN) python ../evals/run_evals.py --only $(or $(ONLY),ingest) $(EVAL_ARGS)
 
 seed: ## Load evals/fixtures as a demo user's sources (local only)
 	@echo "make seed: not implemented until Phase 2 (sources and ingestion pipeline)." >&2; exit 1

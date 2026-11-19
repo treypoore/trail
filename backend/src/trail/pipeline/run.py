@@ -80,6 +80,9 @@ FAILURE_MESSAGES: dict[str, str] = {
         "instead."
     ),
     "embed_failed": "We couldn't index this source right now. Try again in a few minutes.",
+    "concepts_failed": (
+        "We couldn't pull key ideas out of this source right now. Try again in a few minutes."
+    ),
     "ai_unavailable": "AI processing is not available right now. Try again later.",
     INTERNAL_ERROR: "Something went wrong while processing this source. Try again.",
 }

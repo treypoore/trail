@@ -58,6 +58,7 @@ Deadline mode (James, 2026-11-19):
 - **Phases 7, 8, 9 and 10** are deferred to v1.1. That includes the concept map, goals, the weekly report, prod hardening (ZAP, cost) and the release package.
 - **Phase 2:** no YouTube fetching. A YouTube source always goes to `needs_input`, and the user pastes the transcript.
 - **Phase 3:** concepts and canonicalization only. No relation extraction and no co-occurrence edges.
+- **Phase 3 deviation (D19):** the Anthropic adapter uses native JSON-schema output (`output_config.format`), not AI_SPEC section 1's forced tool call, which returns 400 on claude-sonnet-5-5. See `docs/DECISIONS.md` D19.
 - **Phase 4:** recall cards only, no MCQ.
 - **Process:** at most one fix-and-verify loop per phase, then log what's unresolved and move on. `code-reviewer` runs only for Phases 1 and 5 and the 9A audit. The verifier checks every phase. No push until Phase 6.
 

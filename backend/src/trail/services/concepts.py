@@ -8,13 +8,13 @@ from __future__ import annotations
 import base64
 import binascii
 import json
-import re
 import uuid
 from typing import Any
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from trail.ai.guards import normalize_concept_name
 from trail.api.schemas.concepts import (
     ConceptDetail,
     ConceptPatch,
@@ -28,23 +28,9 @@ from trail.db.repositories.corrections import CorrectionRepository
 from trail.errors import AppError, NotFoundError
 
 CONCEPT_NOT_FOUND = "Concept not found"
-_PUNCT = re.compile(r"[^\w\s]", re.UNICODE)
 
 
-def normalize_name(name: str) -> str:
-    """Lowercase, strip punctuation, collapse spaces, singularize the last word (AI_SPEC §4).
-
-    Kept deliberately simple; ``pipeline/canonicalize.py`` owns the ingestion-side version.
-    """
-    words = _PUNCT.sub(" ", name.lower()).split()
-    if words:
-        last = words[-1]
-        if len(last) > 3 and last.endswith("ies"):
-            last = last[:-3] + "y"
-        elif len(last) > 3 and last.endswith("s") and not last.endswith(("ss", "us", "is")):
-            last = last[:-1]
-        words[-1] = last
-    return " ".join(words)
+normalize_name = normalize_concept_name  # one normalizer for pipeline and edits (AI_SPEC §4)
 
 
 def _summary(concept: Concept, counts: ConceptCounts) -> ConceptSummary:

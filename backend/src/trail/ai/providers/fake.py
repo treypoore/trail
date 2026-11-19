@@ -6,12 +6,16 @@ Never makes network calls.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import random
-from dataclasses import dataclass, field
+import re
 from typing import Any
 
-from trail.ai.providers.base import EmbeddingResult
+from pydantic import BaseModel
+
+from trail.ai.providers.base import EmbeddingResult, StructuredRaw
+from trail.ai.schemas import AdjudicationDecision, ConceptExtraction
 
 FAKE_EMBEDDING_MODEL = "fake-embedding"
 
@@ -59,18 +63,104 @@ class FakeEmbeddingProvider:
         )
 
 
-@dataclass
+_CHUNK_RE = re.compile(r'<chunk ref="(\d+)">(.*?)</chunk>', re.DOTALL)
+_SENTENCE_RE = re.compile(r"\S[^.!?\n]{7,}[.!?]?")
+_NAME_STRIP = " \t\n,.;:!?\"'()[]{}"
+
+
 class FakeLLMProvider:
-    """Placeholder until Phase 3: returns queued responses in order and records every call."""
+    """Deterministic LLM fake. No network.
 
-    responses: list[str] = field(default_factory=list)
-    calls: list[dict[str, Any]] = field(default_factory=list)
+    Queued raw responses (``queue_raw``) are returned first, in order; a queued ``Exception`` is
+    raised instead (to test provider errors). When the queue is empty the response is derived
+    from the schema:
 
-    def queue(self, *responses: str) -> None:
+    - ``ConceptExtraction``: one concept per ``<chunk ref="n">`` in the first user message (up to
+      12), named after the first words of the chunk's first sentence, with that sentence as the
+      definition and as the (verbatim) evidence quote. An AI_FAKE end-to-end run therefore
+      produces concepts from any text.
+    - ``AdjudicationDecision``: ``different``.
+    """
+
+    provider_name = "fake"
+
+    def __init__(self) -> None:
+        self.responses: list[str | Exception] = []
+        self.calls: list[dict[str, Any]] = []
+
+    def queue_raw(self, *responses: str | Exception) -> None:
         self.responses.extend(responses)
 
-    async def complete(self, **kwargs: Any) -> str:
-        self.calls.append(kwargs)
-        if not self.responses:
-            raise AssertionError("FakeLLMProvider: no queued response")
-        return self.responses.pop(0)
+    queue = queue_raw
+
+    async def structured(
+        self,
+        *,
+        purpose: str,
+        model: str,
+        system: str,
+        messages: list[dict[str, Any]],
+        schema: type[BaseModel],
+        max_tokens: int,
+    ) -> StructuredRaw:
+        self.calls.append(
+            {
+                "purpose": purpose,
+                "model": model,
+                "system": system,
+                "messages": [dict(m) for m in messages],
+                "schema": schema,
+                "max_tokens": max_tokens,
+            }
+        )
+        if self.responses:
+            item = self.responses.pop(0)
+            if isinstance(item, Exception):
+                raise item
+            text = item
+        else:
+            text = json.dumps(self._derive(schema, str(messages[0]["content"])))
+        try:
+            parsed = json.loads(text)
+        except ValueError:
+            parsed = None
+        return StructuredRaw(
+            data=parsed if isinstance(parsed, dict) else None,
+            raw_text=text,
+            model=model,
+            input_tokens=max(1, sum(len(str(m["content"])) for m in messages) // 4),
+            output_tokens=max(1, len(text) // 4),
+            cache_read_tokens=0,
+            latency_ms=0,
+            stop_reason="end_turn",
+        )
+
+    @staticmethod
+    def _derive(schema: type[BaseModel], user_content: str) -> dict[str, Any]:
+        if issubclass(schema, ConceptExtraction):
+            concepts: list[dict[str, Any]] = []
+            seen: set[str] = set()
+            for ref, body in _CHUNK_RE.findall(user_content):
+                match = _SENTENCE_RE.search(body)
+                if match is None:
+                    continue
+                sentence = match.group(0)[:300].rstrip()
+                words = [w.strip(_NAME_STRIP) for w in sentence.split()]
+                name = " ".join([w for w in words if w][:3]).title()
+                if len(name) < 3 or name.lower() in seen or len(sentence) < 10:
+                    continue
+                seen.add(name.lower())
+                concepts.append(
+                    {
+                        "name": name,
+                        "definition": sentence[:320],
+                        "importance": 3,
+                        "evidence": [{"chunk_ref": int(ref), "quote": sentence}],
+                    }
+                )
+                if len(concepts) == 12:
+                    break
+            return {"concepts": concepts}
+        if issubclass(schema, AdjudicationDecision):
+            return {"decision": "different", "reason": "fake adjudicator: always different"}
+        raise AssertionError(f"FakeLLMProvider cannot derive a response for {schema.__name__}")
