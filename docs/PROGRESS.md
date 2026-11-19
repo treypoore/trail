@@ -63,8 +63,8 @@ Deadline mode (James, 2026-11-19):
 
 ## Approvals queued for James
 _Approve these in one pass. Unblocked work continues meanwhile._
-- [ ] G1.3: one real password login and one magic-link login at http://localhost:5173 (requested when the login page works against the real backend)
-- [ ] Phase 2: confirm `OPENAI_API_KEY` is set in `.env` (Trail-only key with a spend limit), and approve **one real-embedding smoke run** in `make dev`: one short note, a few cents at most. Until then, tests and the verifier use the fake embedder (`AI_FAKE=true`).
+- [~] G1.3: **password login ✅ (James, 2026-11-19).** **Magic link ❌:** the email arrives, but the link lands on a bare `/login` without signing in. Fix in progress (`/auth/callback` route). Once it lands, James adds `http://localhost:5173/auth/callback` to Supabase → Auth → Redirect URLs and re-tests (a second email, which is within the 2/hour limit).
+- [x] (approved by James 2026-11-19; key is set, Trail-only, with a spend limit) Phase 2: confirm `OPENAI_API_KEY` is set in `.env` (Trail-only key with a spend limit), and approve **one real-embedding smoke run** in `make dev`: one short note, a few cents at most. Until then, tests and the verifier use the fake embedder (`AI_FAKE=true`).
 
 ## Open questions for James
 _None open._ Resolved 2026-11-19 by James (Phase 1):
@@ -85,6 +85,7 @@ Phase 1 code review: risks carried forward (not fixed in Phase 1):
 - **Missing FK indexes** on `cards.source_id` and `concept_mentions.chunk_id`. Add them in the Phase 2 migration, when source delete lands.
 
 Earlier, resolved 2026-11-19 by James (Phase 0):
+- The CI browser-test (Playwright E2E) job is added in **Phase 9A** (James, 2026-11-19).
 - `tsc -b` (every tsconfig has `noEmit`) satisfies the `tsc --noEmit` wording in CLAUDE.md §6 / BUILD_PLAN; `make lint` and CI run `npm run typecheck`.
 - API security headers (SECURITY §5: HSTS, nosniff, Referrer-Policy, X-Frame-Options) are added in **Phase 9A**.
 
