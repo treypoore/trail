@@ -62,6 +62,13 @@ Deadline mode (James, 2026-11-19):
 - **Process:** at most one fix-and-verify loop per phase, then log what's unresolved and move on. `code-reviewer` runs only for Phases 1 and 5 and the 9A audit. The verifier checks every phase. No push until Phase 6.
 
 ## Approvals queued for James
+**Standing approvals (James, 2026-11-19):**
+- Every `make eval` run in Phases 3, 4 and 5 is pre-approved. **Stop and tell James if cumulative eval spend passes $3.** Spend is tracked below and summed from `app.llm_calls.cost_usd_est` for eval runs.
+- All other Phase 3–5 work is approved.
+- **Still gated (ask first):** `git push`, `supabase` commands, AWS/Amplify (`npx ampx`, `npx cdk`) and anything touching secrets.
+
+**Eval spend so far:** $0.00 of the $3.00 cap.
+
 _Approve these in one pass. Unblocked work continues meanwhile._
 - [x] G1.3: **password login ✅ verified by James (2026-11-19). It is the primary path.** The magic link is a **known issue, BUG-001** (`docs/BUGS.md`): `/auth/callback` (e816760) now catches the failure, but Supabase reports "expired or already used" even when the link is clicked within a minute. James asked for no more magic-link tries tonight; the investigation moves to Phase 9A.
 - [x] (approved by James 2026-11-19; key is set, Trail-only, with a spend limit) Phase 2: confirm `OPENAI_API_KEY` is set in `.env` (Trail-only key with a spend limit), and approve **one real-embedding smoke run** in `make dev`: one short note, a few cents at most. Until then, tests and the verifier use the fake embedder (`AI_FAKE=true`). **Done 2026-11-19 07:09 UTC:** James added a note in the UI, and it reached Ready. The dev DB shows 1 chunk with a 1536-d embedding and 0 nulls; `llm_calls` has `embed_chunks`, provider `openai`, `text-embedding-3-small`, 361 tokens, ok, $0.000007, 1593 ms.

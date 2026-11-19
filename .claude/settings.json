@@ -40,7 +40,6 @@
       "WebFetch"
     ],
     "ask": [
-      "Bash(make eval*)",
       "Bash(git push *)",
       "Bash(supabase *)",
       "Bash(gh repo *)",
