@@ -3,7 +3,7 @@
 The agents update this file at the end of every phase and whenever they get blocked. James reads it first after stepping away. Keep it current and short: details go in `BUILD_LOG.md`.
 
 ## Current status
-- **Current phase:** Phase 0, not started
+- **Current phase:** Phase 0, in progress (build, tests and review done; review fixes and independent verification pending)
 - **Last verified:** n/a
 - **Live URLs:** web: n/a · API: n/a
 - **Release:** R1 ☐ local · ☐ deployed  |  R2 ☐ local · ☐ deployed
@@ -11,7 +11,7 @@ The agents update this file at the end of every phase and whenever they get bloc
 ## Phase checklist
 | Phase | Status | Verified on | Commit/tag | Notes |
 |---|---|---|---|---|
-| 0 Foundation | ☐ | | | |
+| 0 Foundation | 🔄 in progress | | | |
 | 1 Data + auth | ☐ | | | |
 | 2 Ingestion | ☐ | | | |
 | 3 Concepts | ☐ | | | |
@@ -25,9 +25,9 @@ The agents update this file at the end of every phase and whenever they get bloc
 | 10 Release package | ☐ | | | |
 
 ## Environment checklist (James)
-- [ ] GitHub repo `trail` created (private) and kit pushed
-- [ ] Docker Desktop running
-- [ ] `.env` created from `.env.example` with Trail-only API keys (Anthropic, OpenAI) and spend limits set at each provider
+- [x] GitHub repo `trail` created (private) and kit pushed (`origin` = treypoore/trail, `gh` authed)
+- [x] Docker Desktop running
+- [ ] `.env` created from `.env.example` (file exists; agents can't check its contents; needed from Phase 3) with Trail-only API keys (Anthropic, OpenAI) and spend limits set at each provider
 - [ ] Supabase `trail-dev` project created; URL, anon key, service-role key and pooler strings in `.env`; `http://localhost:5173` added to Auth URLs
 - [ ] (Phase 6) Free-plan credits checked; Supabase `trail-prod` created; `scripts/put_secrets.sh` run
 - [ ] (Phase 6) Amplify app created from GitHub `main`; Hosting env vars set; alarm email subscription confirmed
@@ -35,9 +35,9 @@ The agents update this file at the end of every phase and whenever they get bloc
 ## Model IDs confirmed (Phase 0, task 7)
 | Var | Value | Confirmed against docs on |
 |---|---|---|
-| LLM_MODEL_SMART | | |
-| LLM_MODEL_FAST | | |
-| EMBEDDING_MODEL | | |
+| LLM_MODEL_SMART | `claude-sonnet-5-5` (unchanged) | 2026-11-19, platform.claude.com/docs/en/models/overview |
+| LLM_MODEL_FAST | `claude-haiku-5-5` (unchanged) | 2026-11-19, platform.claude.com/docs/en/models/overview |
+| EMBEDDING_MODEL | `text-embedding-3-small`, 1536-d default (unchanged) | 2026-11-19, developers.openai.com/api/docs/guides/embeddings |
 
 ## Eval gates (latest run)
 | Gate | Target | Latest | Run date | Prompt versions |
@@ -56,7 +56,9 @@ The agents update this file at the end of every phase and whenever they get bloc
 _None yet._
 
 ## Open questions for James
-_None yet. Agents add here, one bullet each: question, why it matters, proposed default._
+_None open._ Resolved 2026-11-19 by James:
+- `tsc -b` (every tsconfig has `noEmit`) satisfies the `tsc --noEmit` wording in CLAUDE.md §6 / BUILD_PLAN; `make lint` and CI run `npm run typecheck`.
+- API security headers (SECURITY §5: HSTS, nosniff, Referrer-Policy, X-Frame-Options) are added in **Phase 9A**.
 
 ## Blockers
-_None._
+_None._ (Local Postgres stale-lock blocker resolved 2026-11-19: James reset the volume, and `trail_test` + pgvector are confirmed.)
