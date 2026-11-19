@@ -4,10 +4,10 @@ The agents update this file at the end of every phase and whenever they get bloc
 
 ## Current status
 - **Mode:** DEADLINE MODE (James, 2026-11-19). 5.3, 5.4 and 6.2 are due 2026-11-19 22:00. Run order: 1 → 2 → 3 → 4 → 5 → 6 → 9A. Phases 7, 8, 9 and 10 are deferred to v1.1.
-- **Current phase:** Phase 4 ✅ verified (the 10-card quality session is James's pending, non-blocking gate). Next: Phase 5 (grounded tutor)
-- **Last verified:** Phase 4 on 2026-11-19 (verifier: AC4.1–AC4.6 PASS at a8c459c). Before that, Phase 3 (AC3.1–AC3.5 PASS at 7de44fb) and Phase 2 (AC2.1–AC2.7 PASS at 4944d0b) and Phase 1 on 2026-11-19 (verifier: AC1.1, 1.2, 1.3, 1.5 PASS and AC1.4 Playwright PASS at 4ceeb4d; the G1.3 manual login is pending)
+- **Current phase:** Phase 5 ✅ verified. **R1 feature-complete locally** (login → add → ready → review → tutor with citation). Next: Phase 6 (deploy R1; cloud actions gated on James)
+- **Last verified:** Phase 5 on 2026-11-19 (verifier: AC5.1–AC5.6 PASS at 260bc07, plus the R1 local checkpoint). Before that, Phase 4 (AC4.1–AC4.6 PASS at a8c459c) and Phase 3 (AC3.1–AC3.5 PASS at 7de44fb) and Phase 2 (AC2.1–AC2.7 PASS at 4944d0b) and Phase 1 on 2026-11-19 (verifier: AC1.1, 1.2, 1.3, 1.5 PASS and AC1.4 Playwright PASS at 4ceeb4d; the G1.3 manual login is pending)
 - **Live URLs:** web: n/a · API: n/a
-- **Release:** R1 ☐ local · ☐ deployed  |  R2 ☐ local · ☐ deployed
+- **Release:** R1 ✅ local · ☐ deployed  |  R2 ☐ local · ☐ deployed
 
 ## Phase checklist
 | Phase | Status | Verified on | Commit/tag | Notes |
@@ -17,7 +17,7 @@ The agents update this file at the end of every phase and whenever they get bloc
 | 2 Ingestion | ✅ | 2026-11-19 | `phase-2` | 468 backend + 126 frontend tests, 30 E2E; migration 0003; `make seed` cut; YouTube always needs_input |
 | 3 Concepts | ✅ | 2026-11-19 | `phase-3` | 525 backend + 140 frontend tests, 32 E2E; E6 90/86/100%, E8 0 fails; relations cut; E7 recall 67% (soft) |
 | 4 Review (FSRS) | ✅ (10-card quality gate pending) | 2026-11-19 | `phase-4` | 591 backend + 162 frontend tests, 34 E2E; migration 0004; fixture 01 → 20 cards, 60/60 stored cards pass evidence; MCQ cut |
-| 5 Tutor | ☐ | | | |
+| 5 Tutor | ✅ (James's 3 tutor questions pending) | 2026-11-19 | `phase-5` | 655 backend + 177 frontend tests, 38 E2E; migration 0005; E1 100%, E8 0 fails, E4 100/100, E5 0.95, E9 100% |
 | 6 Deploy R1 | ☐ (runs after 5 in deadline mode) | | | |
 | 7 Map | ⏸ deferred to v1.1 | | | |
 | 8 Goals + report | ⏸ deferred to v1.1 (includes the Settings "Goal" field) | | | |
@@ -133,6 +133,12 @@ Carried forward:
 - The quota refund uses today's UTC date, so a question straddling midnight refunds against the wrong day.
 - Spec wording to update: AI_SPEC §7.2 says 180 words, tutor/v3 says 120 (MAX_TOKENS 600); §7.3 step 4 has no way to detect "factual" uncited sentences (the code uses a character share); a provider refusal now returns not-in-sources.
 - The first browser run after tutor work saw two mobile specs stuck at `queued` for 30 s, likely the worker importing in-progress pipeline code. Two later runs and the final clean run (38/38) were fine.
+
+## Phase 5 verification notes
+- The saved real tutor evals (tutor/v3, judge/v2) ran **before** the review-fix commit 260bc07 (retrieval SET, pricing, guard hardening). A valid citation is accepted exactly as before, and the guard and retrieval tests pass, but the real numbers were not re-measured. **Re-run the tutor eval once in 9A** (about $0.30; spend so far $1.36 of $3) to confirm.
+- AC5.5's UI messages are checked with a mocked API response in E2E, and the API's 429/503 separately by curl; the two aren't verified as one continuous path.
+- The E2E tutor questions are fake-AI keyword matches, not the literal t01 and t11. The real E4 eval covers those.
+- Screenshot `docs/evidence/phase-5/r1-390-9-citation-drawer.png` was likely captured mid slide-in.
 
 ## Known bugs
 - **BUG-001** (open, owned by 9A): magic-link sign-in always reports "expired or already used". Hypotheses: StrictMode double exchange, an email scanner pre-consuming the link, or a missing PKCE verifier. Password login is unaffected. Details are in `docs/BUGS.md`.
