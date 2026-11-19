@@ -115,6 +115,8 @@ class PipelineContext:
     source_id: uuid.UUID
     job_id: uuid.UUID | None = None
     llm: Any | None = None
+    # Per-run step statistics (e.g. ``stats["cards"]``) for the eval runner; never persisted.
+    stats: dict[str, Any] = field(default_factory=dict, repr=False)
     fetcher: Fetcher | None = None
     # In-memory hand-off from fetching to extracting (never persisted).
     fetched: FetchResult | None = field(default=None, repr=False)

@@ -1,4 +1,5 @@
-"""Eval runner (docs/EVALS.md §3). Deadline-mode scope: ``--only ingest`` (E6, E7, E8, E10, E11).
+"""Eval runner (docs/EVALS.md §3). Deadline-mode scope: ``--only ingest``
+(E2, E6, E7, E8, E10, E11).
 
 Run through `make eval CONFIRM=1 ONLY=ingest` (real, billable APIs) or
 `cd backend && PYTHONPATH=src uv run --no-sync python ../evals/run_evals.py --only ingest --dry-run`
@@ -6,10 +7,10 @@ Run through `make eval CONFIRM=1 ONLY=ingest` (real, billable APIs) or
 
 What it does: creates a fresh eval user in the LOCAL database (refuses any non-localhost host),
 ingests the fixtures in-process through ``run_pipeline`` (no job queue, so a running dev worker
-cannot steal the work), scores E6/E7/E8/E10/E11 against ``expected_concepts.json`` (never edited
+cannot steal the work), scores E2/E6/E7/E8/E10/E11 against ``expected_concepts.json`` (never edited
 here), writes ``evals/reports/<timestamp>.json`` and appends a row to ``evals/reports/summary.md``
-(real runs only), then deletes the eval user. Exit code is non-zero when a HARD gate fails (E8) or
-any fixture fails to ingest.
+(real runs only), then deletes the eval user. Exit code is non-zero when a HARD gate fails
+(E8, E2 stored) or any fixture fails to ingest.
 """
 
 from __future__ import annotations
@@ -50,12 +51,16 @@ from trail.pipeline.run import PipelineContext, run_pipeline
 from trail.queue.base import PermanentJobError, RetryableJobError
 
 EVALS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(EVALS_DIR))
+from audit_cards import audit_cards  # noqa: E402
+
 FIXTURES_DIR = EVALS_DIR / "fixtures"
 REPORTS_DIR = EVALS_DIR / "reports"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 SIM_MATCH = 0.85  # E6: embedding similarity threshold for a name match
 E6_GATE, E7_RECALL_GATE = 0.80, 0.75
-PROMPT_VERSIONS = "concept_extract/v2, canonicalize/v1"
+E2_GENERATED_GATE = 0.85
+PROMPT_VERSIONS = "concept_extract/v2, canonicalize/v1, card_gen/v1"
 
 
 # --------------------------------------------------------------------------------- fixtures
@@ -235,6 +240,7 @@ async def run_ingest(args: argparse.Namespace) -> dict[str, Any]:
             except (PermanentJobError, RetryableJobError) as exc:
                 error = getattr(exc, "error_code", type(exc).__name__)
             seconds = time.monotonic() - started
+            card_stats = ctx.stats.get("cards")
             async with factory() as session:
                 row = (
                     await session.execute(select(Source).where(Source.id == source_ids[path.name]))
@@ -244,6 +250,11 @@ async def run_ingest(args: argparse.Namespace) -> dict[str, Any]:
                     "error_code": row.error_code or error,
                     "seconds": round(seconds, 2),
                     "concept_count": row.concept_count,
+                    "card_count": row.card_count,
+                    "cards_generated": getattr(card_stats, "generated", 0),
+                    "cards_evidence_checked": getattr(card_stats, "evidence_checked", 0),
+                    "cards_evidence_passed": getattr(card_stats, "evidence_passed", 0),
+                    "cards_dropped": dict(getattr(card_stats, "dropped", {}) or {}),
                 }
 
         # Collect results.
@@ -269,6 +280,11 @@ async def run_ingest(args: argparse.Namespace) -> dict[str, Any]:
                     LlmCall.user_id == user_id
                 )
             )
+            audit = await audit_cards(session, user_id)
+            audited_sources = {
+                sid: await audit_cards(session, user_id, source_id=sid)
+                for sid in source_ids.values()
+            }
             llm_calls = int(
                 await session.scalar(
                     select(func.count()).select_from(LlmCall).where(LlmCall.user_id == user_id)
@@ -309,14 +325,49 @@ async def run_ingest(args: argparse.Namespace) -> dict[str, Any]:
         e8 = score_e8(scoped, defs)
         ingest_failed = [k for k, v in ingest.items() if v["status"] != "ready"]
         fixture_cost = float(cost or 0) / max(1, len(paths))
+        checked = sum(v["cards_evidence_checked"] for v in ingest.values())
+        passed = sum(v["cards_evidence_passed"] for v in ingest.values())
+        e2 = {
+            "generated_pass_rate": (passed / checked) if checked else None,
+            "evidence_checked": checked,
+            "evidence_passed": passed,
+            "stored_total": audit.total,
+            "stored_pass": audit.passed,
+            "stored_fail": audit.failed,
+            "stored_sql_pass": audit.sql_passed,
+            "stored_failures": audit.failures,
+            "cards_per_fixture": {
+                name: {
+                    "stored": v["card_count"],
+                    "generated": v["cards_generated"],
+                    "dropped": v["cards_dropped"],
+                    "audit_fail": audited_sources[source_ids[name]].failed,
+                }
+                for name, v in ingest.items()
+            },
+        }
+        fixture01 = ingest.get("01_article_forgetting_curve.md")
         report = {
             "run_id": run_id,
             "suite": "ingest",
             "dry_run": bool(args.dry_run),
-            "models": {"fast": settings.llm_model_fast, "embedding": settings.embedding_model},
             "prompt_versions": PROMPT_VERSIONS,
+            "models": {
+                "fast": settings.llm_model_fast,
+                "smart": settings.llm_model_smart,
+                "embedding": settings.embedding_model,
+            },
+            "ac4_1": None
+            if fixture01 is None
+            else {
+                "fixture01_cards": fixture01["card_count"],
+                "ge_8_cards": fixture01["card_count"] >= 8,
+                "stored_all_pass": audit.failed == 0,
+                "e2_generated_ge_85": bool(checked) and passed / checked >= E2_GENERATED_GATE,
+            },
             "ingest": ingest,
             "edges_created": edges,
+            "E2": e2,
             "E6": e6,
             "E7": e7,
             "E8": e8,
@@ -332,6 +383,7 @@ async def run_ingest(args: argparse.Namespace) -> dict[str, Any]:
             },
             "hard_gates": {
                 "E8": "pass" if e8["count"] == 0 else "FAIL",
+                "E2_stored": "pass" if audit.failed == 0 else f"FAIL ({audit.failed} cards)",
                 "ingest": "pass" if not ingest_failed else f"FAIL ({', '.join(ingest_failed)})",
             },
         }
@@ -349,6 +401,12 @@ def summary_row(report: dict[str, Any]) -> str:
         f"{k[:2]}:{v['recall']:.0%}" for k, v in e6.items() if v["recall"] is not None
     )
     e7 = report["E7"]
+    e2 = report["E2"]
+    e2_rate = e2["generated_pass_rate"]
+    e2_cell = (
+        f"{'n/a' if e2_rate is None else f'{e2_rate:.0%}'} / "
+        f"{e2['stored_pass']}/{e2['stored_total']}"
+    )
     if e7 is None:
         e7_cell = "n/a"
     else:
@@ -357,7 +415,8 @@ def summary_row(report: dict[str, Any]) -> str:
     gates = report["hard_gates"]
     e10 = report["E10"]["ingest_fixture_02_seconds"]
     return (
-        f"| {report['run_id']} | ingest | {report['prompt_versions']} | - | - | - | - | - | "
+        f"| {report['run_id']} | ingest | {report['prompt_versions']} | - | {e2_cell} | "
+        "- | - | - | "
         f"{e6_cell} | {e7_cell} | {report['E8']['count']} failures | - | "
         f"- / {'n/a' if e10 is None else f'{e10:.0f} s'} | "
         f"${report['E11']['usd_per_ingest']:.4f} / - | "
@@ -370,8 +429,19 @@ def print_report(report: dict[str, Any]) -> None:
     for name, info in report["ingest"].items():
         print(
             f"  {name}: {info['status']} {info['error_code'] or ''} {info['seconds']} s, "
-            f"{info['concept_count']} concepts"
+            f"{info['concept_count']} concepts, {info['card_count']} cards "
+            f"(generated {info['cards_generated']}, dropped {info['cards_dropped']})"
         )
+    e2 = report["E2"]
+    rate = e2["generated_pass_rate"]
+    print(
+        f"  E2 generated evidence pass: {'n/a' if rate is None else f'{rate:.0%}'} "
+        f"({e2['evidence_passed']}/{e2['evidence_checked']}, gate >= {E2_GENERATED_GATE:.0%}); "
+        f"stored audit: {e2['stored_pass']}/{e2['stored_total']} pass "
+        f"(sql check {e2['stored_sql_pass']}), failures {e2['stored_failures']}"
+    )
+    if report["ac4_1"]:
+        print(f"  AC4.1: {report['ac4_1']}")
     for name, v in report["E6"].items():
         gate = "ok" if v["recall"] is not None and v["recall"] >= E6_GATE else "MISS (soft)"
         rec = "n/a" if v["recall"] is None else f"{v['recall']:.0%}"

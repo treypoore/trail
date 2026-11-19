@@ -1,7 +1,8 @@
 """Guards are code, not vibes (CLAUDE.md §4): the model's output is checked here before it can
 reach the database. Failing items are dropped, never stored or shown.
 
-Phase 3: concept guards (AI_SPEC §4.1). Citation and number guards arrive with their phases.
+Phase 3: concept guards (AI_SPEC §4.1). Phase 4: card guards (AI_SPEC §5).
+Citation and number guards arrive with their phases.
 """
 
 # ruff: noqa: RUF001
@@ -11,7 +12,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-from trail.ai.schemas import ConceptItem, Evidence
+from trail.ai.schemas import CardItem, ConceptItem, Evidence
 
 # Curly quotes and dashes below are deliberate: they are what we normalize away.
 _QUOTES = str.maketrans(
@@ -187,4 +188,123 @@ def filter_concepts(concepts: list[ConceptItem], chunk_texts: list[str]) -> Filt
                 evidence=tuple(good),
             )
         )
+    return report
+
+
+# ---------------------------------------------------------------------------------- card guards
+CARD_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "about", "after", "again", "also", "because", "been", "before", "being", "between", "both",
+        "could", "does", "each", "even", "from", "have", "having", "here", "into", "just", "like",
+        "make", "many", "more", "most", "much", "must", "only", "other", "over", "same", "should",
+        "some", "such", "than", "that", "their", "them", "then", "there", "these", "they", "this",
+        "those", "through", "under", "very", "was", "were", "what", "when", "where", "which",
+        "while", "will", "with", "within", "without", "would", "your", "yours",
+    }
+)  # fmt: skip
+ANSWERABILITY_MIN = 0.5
+LEAKAGE_MAX_ANSWER_WORDS = 6
+DEDUPE_COSINE = 0.92
+_WORD = re.compile(r"[^\W_]+", re.UNICODE)
+
+
+def content_words(text: str) -> set[str]:
+    """Non-stopword words of at least 4 characters, plus any token containing a digit."""
+    out: set[str] = set()
+    for word in _WORD.findall(normalize_for_match(text)):
+        if word in CARD_STOPWORDS:
+            continue
+        if len(word) >= 4 or any(ch.isdigit() for ch in word):
+            out.add(word)
+    return out
+
+
+def _word_in(word: str, haystack: set[str]) -> bool:
+    if word in haystack:
+        return True
+    if len(word) >= 5:  # crude stem match: "forgetting" vs "forgets"
+        stem = word[:5]
+        return any(h.startswith(stem) for h in haystack if len(h) >= 5)
+    return False
+
+
+def answer_overlap(answer: str, chunk_text: str) -> float | None:
+    """Share of the answer's content words found in the chunk; ``None`` if it has none."""
+    words = content_words(answer)
+    if not words:
+        return None
+    chunk_words = set(_WORD.findall(normalize_for_match(chunk_text)))
+    return sum(1 for w in words if _word_in(w, chunk_words)) / len(words)
+
+
+def leaks_answer(prompt: str, answer: str) -> bool:
+    """A short answer (at most 6 words) that appears verbatim inside the question."""
+    needle = normalize_for_match(answer).strip(" .,;:!?\"'")
+    if not needle or len(needle.split()) > LEAKAGE_MAX_ANSWER_WORDS:
+        return False
+    return re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", normalize_for_match(prompt)) is not None
+
+
+def normalize_card_text(text: str) -> str:
+    return " ".join(_WORD.findall(normalize_for_match(text)))
+
+
+def cosine_similarity(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
+    na = sum(x * x for x in a) ** 0.5
+    nb = sum(y * y for y in b) ** 0.5
+    return dot / (na * nb) if na and nb else 0.0
+
+
+def is_near_duplicate(
+    vector: list[float], others: list[list[float]], threshold: float = DEDUPE_COSINE
+) -> bool:
+    return any(cosine_similarity(vector, o) >= threshold for o in others)
+
+
+@dataclass(frozen=True, slots=True)
+class KeptCard:
+    """A card that passed guards 1-4 (schema, evidence, answerability, no leakage)."""
+
+    item: CardItem
+    chunk_index: int
+
+
+@dataclass(slots=True)
+class CardFilterReport:
+    kept: list[KeptCard] = field(default_factory=list)
+    dropped: dict[str, int] = field(default_factory=dict)  # reason -> count
+    evidence_checked: int = 0  # cards that reached guard 2
+    evidence_passed: int = 0
+
+    def drop(self, reason: str) -> None:
+        self.dropped[reason] = self.dropped.get(reason, 0) + 1
+
+
+def filter_cards(cards: list[CardItem], chunk_texts: list[str]) -> CardFilterReport:
+    """AI_SPEC §5 guards 1-4, in order. ``chunk_texts[i]`` is the text of ``chunk_ref=i``.
+
+    Guard 1 (schema) already ran in ``call_structured``; here a ``chunk_ref`` outside the shown
+    chunks counts as a schema failure. Guard 5 (dedupe) needs embeddings and lives in
+    :mod:`trail.pipeline.cards`. A dropped card is never stored.
+    """
+    report = CardFilterReport()
+    for card in cards:
+        if not 0 <= card.chunk_ref < len(chunk_texts):
+            report.drop("bad_chunk_ref")
+            continue
+        chunk = chunk_texts[card.chunk_ref]
+        report.evidence_checked += 1
+        if not quote_in_chunk(card.evidence_quote, chunk):
+            report.drop("quote_not_verbatim")
+            continue
+        report.evidence_passed += 1
+        overlap = answer_overlap(card.answer, chunk)
+        if overlap is not None and overlap < ANSWERABILITY_MIN:
+            report.drop("answer_not_in_chunk")
+            continue
+        if leaks_answer(card.prompt, card.answer):
+            report.drop("answer_leaked")
+            continue
+        report.kept.append(KeptCard(item=card, chunk_index=card.chunk_ref))
     return report

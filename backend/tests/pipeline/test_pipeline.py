@@ -265,9 +265,12 @@ async def test_ac25_killed_worker_resumes_without_duplicates(
     )
     assert chunk_ids_after == chunk_ids_before  # chunks were reused, not re-inserted
     if kill_at == "after_embedding":
-        # Nothing re-embedded: the only new call is the concept embedding from the mapping step.
+        # Chunks are not re-embedded: the only new calls are the concept embedding (mapping) and
+        # the card-prompt embedding (card dedupe).
         new_calls = fake_embedder.calls[embeds_before:]
-        assert len(new_calls) <= 1
+        assert len(new_calls) <= 2
+        chunk_texts = set((await db_session.execute(select(Chunk.text))).scalars())
+        assert not any(t in chunk_texts for call in new_calls for t in call)
         assert await llm_call_count(db_session, user_a.id) == 1
 
 

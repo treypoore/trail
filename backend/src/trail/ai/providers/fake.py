@@ -15,7 +15,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from trail.ai.providers.base import EmbeddingResult, StructuredRaw
-from trail.ai.schemas import AdjudicationDecision, ConceptExtraction
+from trail.ai.schemas import AdjudicationDecision, CardGeneration, ConceptExtraction
 
 FAKE_EMBEDDING_MODEL = "fake-embedding"
 
@@ -65,6 +65,7 @@ class FakeEmbeddingProvider:
 
 _CHUNK_RE = re.compile(r'<chunk ref="(\d+)">(.*?)</chunk>', re.DOTALL)
 _SENTENCE_RE = re.compile(r"\S[^.!?\n]{7,}[.!?]?")
+_CONCEPT_LINE_RE = re.compile(r"^Concept: (.+)$", re.MULTILINE)
 _NAME_STRIP = " \t\n,.;:!?\"'()[]{}"
 
 
@@ -80,6 +81,9 @@ class FakeLLMProvider:
       definition and as the (verbatim) evidence quote. An AI_FAKE end-to-end run therefore
       produces concepts from any text.
     - ``AdjudicationDecision``: ``different``.
+    - ``CardGeneration``: up to 2 recall cards from the first chunk: the question is built from
+      the ``Concept:`` line, the answer and the (verbatim) evidence quote are sentences of the
+      chunk. An AI_FAKE end-to-end run therefore produces cards from any text.
     """
 
     provider_name = "fake"
@@ -163,4 +167,35 @@ class FakeLLMProvider:
             return {"concepts": concepts}
         if issubclass(schema, AdjudicationDecision):
             return {"decision": "different", "reason": "fake adjudicator: always different"}
+        if issubclass(schema, CardGeneration):
+            return FakeLLMProvider._derive_cards(user_content)
         raise AssertionError(f"FakeLLMProvider cannot derive a response for {schema.__name__}")
+
+    @staticmethod
+    def _derive_cards(user_content: str) -> dict[str, Any]:
+        found = _CONCEPT_LINE_RE.search(user_content)
+        concept = found.group(1).strip() if found else "this topic"
+        chunks = _CHUNK_RE.findall(user_content)
+        cards: list[dict[str, Any]] = []
+        if not chunks:
+            return {"cards": cards}
+        ref, body = chunks[0]
+        sentences = [m.group(0)[:300].rstrip() for m in _SENTENCE_RE.finditer(body)]
+        for i, sentence in enumerate(sentences[:2]):
+            lead = " ".join(sentence.split()[:4]).strip(_NAME_STRIP)
+            prompt = (
+                f"What is stated about {concept}?"
+                if i == 0
+                else f'What does the material say about {concept} after "{lead}"?'
+            )
+            cards.append(
+                {
+                    "type": "recall",
+                    "prompt": prompt[:300],
+                    "answer": sentence[:300],
+                    "explanation": f"The material states this about {concept}."[:300],
+                    "chunk_ref": int(ref),
+                    "evidence_quote": sentence,
+                }
+            )
+        return {"cards": cards}
