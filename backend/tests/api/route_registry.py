@@ -20,7 +20,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from trail.db.models import Chunk, Source, SourceKind, SourceStatus
+from trail.db.models import Chunk, Concept, Source, SourceKind, SourceStatus
 
 # seed(session, owner_user_id) -> path params for a resource owned by that user
 Seeder = Callable[[AsyncSession, uuid.UUID], Awaitable[dict[str, str]]]
@@ -101,7 +101,25 @@ async def seed_source_for_list(session: AsyncSession, owner: uuid.UUID) -> dict[
     return {"id": (await seed_source(session, owner))["source_id"]}
 
 
+async def seed_concept(session: AsyncSession, owner: uuid.UUID) -> dict[str, str]:
+    concept = Concept(
+        user_id=owner,
+        name="Spaced repetition",
+        normalized_name="spaced repetition",
+        definition="Reviewing at growing intervals.",
+        importance=3,
+    )
+    session.add(concept)
+    await session.flush()
+    return {"concept_id": str(concept.id)}
+
+
+async def seed_concept_for_list(session: AsyncSession, owner: uuid.UUID) -> dict[str, str]:
+    return {"id": (await seed_concept(session, owner))["concept_id"]}
+
+
 SOURCE = "/api/v1/sources/{source_id}"
+CONCEPT = "/api/v1/concepts/{concept_id}"
 
 ID_ROUTES: list[IdRoute] = [
     IdRoute("GET", SOURCE, seed_source),
@@ -109,10 +127,16 @@ ID_ROUTES: list[IdRoute] = [
     IdRoute("DELETE", SOURCE, seed_source),
     IdRoute("POST", SOURCE + "/retry", seed_failed_source),
     IdRoute("GET", SOURCE + "/chunks/{chunk_id}", seed_chunk),
+    IdRoute("GET", CONCEPT, seed_concept),
+    IdRoute("PATCH", CONCEPT, seed_concept, json={"name": "B was here"}),
+    IdRoute("DELETE", CONCEPT, seed_concept),
+    # The cross-tenant into_id case is in test_concepts_api.py.
+    IdRoute("POST", CONCEPT + "/merge", seed_concept, json={"into_id": str(uuid.uuid4())}),
 ]
 
 LIST_ROUTES: list[ListRoute] = [
     ListRoute("GET", "/api/v1/sources", seed_source_for_list),
+    ListRoute("GET", "/api/v1/concepts", seed_concept_for_list),
 ]
 
 SELF_ROUTES: set[tuple[str, str]] = {

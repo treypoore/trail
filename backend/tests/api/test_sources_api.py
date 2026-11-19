@@ -111,6 +111,8 @@ async def test_create_article_and_youtube(api_client: httpx.AsyncClient, user_a:
     [
         {"kind": "article_url", "url": "file:///etc/passwd"},
         {"kind": "article_url", "url": "gopher://example.com"},
+        {"kind": "article_url", "url": "http://user:pw@example.com/post"},
+        {"kind": "article_url", "url": "https://user@example.com/post"},
         {"kind": "article_url", "url": "not a url"},
         {"kind": "text_note"},
         {"kind": "text_note", "text": "x", "url": "https://example.com"},

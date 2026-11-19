@@ -174,6 +174,14 @@ class SourceRepository(UserScopedRepository):
         )
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
+    async def list_chunks(self, user_id: uuid.UUID, source_id: uuid.UUID) -> list[Chunk]:
+        stmt = (
+            select(Chunk)
+            .where(Chunk.user_id == user_id, Chunk.source_id == source_id)
+            .order_by(Chunk.ordinal)
+        )
+        return list((await self.session.execute(stmt)).scalars())
+
     async def count_chunks(self, user_id: uuid.UUID, source_id: uuid.UUID) -> int:
         value = await self.session.scalar(
             select(func.count()).where(Chunk.user_id == user_id, Chunk.source_id == source_id)

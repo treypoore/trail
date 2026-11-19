@@ -57,6 +57,8 @@ def validate_http_url(value: str) -> str:
         raise ValueError("URL must start with http:// or https://")
     if not host:
         raise ValueError("URL must be absolute, with a host")
+    if "@" in parts.netloc or parts.username is not None or parts.password is not None:
+        raise ValueError("URL may not contain credentials (user:password@)")
     if any(c.isspace() for c in value):
         raise ValueError("URL may not contain spaces")
     return value
