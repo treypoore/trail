@@ -64,6 +64,7 @@ Deadline mode (James, 2026-11-19):
 ## Approvals queued for James
 _Approve these in one pass. Unblocked work continues meanwhile._
 - [ ] G1.3: one real password login and one magic-link login at http://localhost:5173 (requested when the login page works against the real backend)
+- [ ] Phase 2: confirm `OPENAI_API_KEY` is set in `.env` (Trail-only key with a spend limit), and approve **one real-embedding smoke run** in `make dev`: one short note, a few cents at most. Until then, tests and the verifier use the fake embedder (`AI_FAKE=true`).
 
 ## Open questions for James
 _None open._ Resolved 2026-11-19 by James (Phase 1):
