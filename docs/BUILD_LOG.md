@@ -23,7 +23,7 @@ Use the same structure every time:
 <!-- Entries start below this line -->
 
 ## Phase 0: Foundation and scaffold  (2026-11-19)
-- Agent wall-clock: 0:58 (23:43 → 00:42 EST, including about 15 min stalled on a full disk)  |  James's hands-on time: <James to fill>
+- Agent wall-clock: 0:58 (23:43 → 00:42 EST, including about 15 min stalled on a full disk)  |  James's hands-on time: ~2:00 (installing Homebrew and Docker, creating API keys and the Supabase project, filling in .env, freeing disk space, fixing the GitHub workflow permission)
 - Prompts that drove the work:
   1. "/build-phase 0" → the orchestrator ran Plan → three parallel builders (root/docker, backend/, frontend/) → Makefile/CI → test pass → review → fixes → independent verify.
   2. The Plan subagent prompt asked for **interface contracts first** (module path, uvicorn command, /healthz shape, VITE_API_BASE_URL, test DB URL, lint/test commands, how AC0.5 is enforced). This let the backend and frontend agents build in parallel with no rework.
