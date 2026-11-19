@@ -4,7 +4,7 @@ The agents update this file at the end of every phase and whenever they get bloc
 
 ## Current status
 - **Mode:** DEADLINE MODE (James, 2026-11-19). 5.3, 5.4 and 6.2 are due 2026-11-19 22:00. Run order: 1 → 2 → 3 → 4 → 5 → 6 → 9A. Phases 7, 8, 9 and 10 are deferred to v1.1.
-- **Current phase:** Phase 1 ✅ verified (AC1.4's manual login is pending as James's G1.3). Next: Phase 2 (sources and the ingestion pipeline)
+- **Current phase:** Phase 1 ✅ verified (G1.3: password login verified by James; magic link is BUG-001, deferred to 9A). Next: Phase 2 (sources and the ingestion pipeline)
 - **Last verified:** Phase 1 on 2026-11-19 (verifier: AC1.1, 1.2, 1.3, 1.5 PASS and AC1.4 Playwright PASS at 4ceeb4d; the G1.3 manual login is pending)
 - **Live URLs:** web: n/a · API: n/a
 - **Release:** R1 ☐ local · ☐ deployed  |  R2 ☐ local · ☐ deployed
@@ -13,7 +13,7 @@ The agents update this file at the end of every phase and whenever they get bloc
 | Phase | Status | Verified on | Commit/tag | Notes |
 |---|---|---|---|---|
 | 0 Foundation | ✅ | 2026-11-19 | `phase-0` | 48 backend + 22 frontend tests, 10 E2E; Tailwind v4 (no tailwind.config.ts); `tsc -b` type-check |
-| 1 Data + auth | ✅ (G1.3 manual login pending) | 2026-11-19 | `phase-1` | 197 backend + 64 frontend tests, 22 E2E (2 viewports); migrations 0001–0002; RLS on all 18 app relations |
+| 1 Data + auth | ✅ (password login verified at G1.3; magic link = BUG-001, 9A) | 2026-11-19 | `phase-1` | 197 backend + 64 frontend tests, 22 E2E (2 viewports); migrations 0001–0002; RLS on all 18 app relations |
 | 2 Ingestion | ☐ | | | |
 | 3 Concepts | ☐ | | | |
 | 4 Review (FSRS) | ☐ | | | |
@@ -63,7 +63,7 @@ Deadline mode (James, 2026-11-19):
 
 ## Approvals queued for James
 _Approve these in one pass. Unblocked work continues meanwhile._
-- [~] G1.3: **password login ✅ (James, 2026-11-19).** **Magic link ❌:** the email arrives, but the link lands on a bare `/login` without signing in. Fix in progress (`/auth/callback` route). Once it lands, James adds `http://localhost:5173/auth/callback` to Supabase → Auth → Redirect URLs and re-tests (a second email, which is within the 2/hour limit).
+- [x] G1.3: **password login ✅ verified by James (2026-11-19). It is the primary path.** The magic link is a **known issue, BUG-001** (`docs/BUGS.md`): `/auth/callback` (e816760) now catches the failure, but Supabase reports "expired or already used" even when the link is clicked within a minute. James asked for no more magic-link tries tonight; the investigation moves to Phase 9A.
 - [x] (approved by James 2026-11-19; key is set, Trail-only, with a spend limit) Phase 2: confirm `OPENAI_API_KEY` is set in `.env` (Trail-only key with a spend limit), and approve **one real-embedding smoke run** in `make dev`: one short note, a few cents at most. Until then, tests and the verifier use the fake embedder (`AI_FAKE=true`).
 
 ## Open questions for James
@@ -88,6 +88,9 @@ Earlier, resolved 2026-11-19 by James (Phase 0):
 - The CI browser-test (Playwright E2E) job is added in **Phase 9A** (James, 2026-11-19).
 - `tsc -b` (every tsconfig has `noEmit`) satisfies the `tsc --noEmit` wording in CLAUDE.md §6 / BUILD_PLAN; `make lint` and CI run `npm run typecheck`.
 - API security headers (SECURITY §5: HSTS, nosniff, Referrer-Policy, X-Frame-Options) are added in **Phase 9A**.
+
+## Known bugs
+- **BUG-001** (open, owned by 9A): magic-link sign-in always reports "expired or already used". Hypotheses: StrictMode double exchange, an email scanner pre-consuming the link, or a missing PKCE verifier. Password login is unaffected. Details are in `docs/BUGS.md`.
 
 ## Blockers
 _None._ (Local Postgres stale-lock blocker resolved 2026-11-19: James reset the volume, and `trail_test` + pgvector are confirmed.)

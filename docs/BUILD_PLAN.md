@@ -497,6 +497,9 @@ A push to `main` deploys everything, and a smoke test passes against prod.
    - Output `docs/SECURITY_CHECKLIST.md`: every measure in place, with how it was verified (test name or command).
 7. **Accessibility:** axe scans on every screen (0 serious or critical), keyboard-only review, visible focus, labels on icon buttons, contrast, reduced motion. List the accessibility features in `docs/TEST_REPORT.md`.
 8. **Full `make eval`** (ask first) and record the gate results.
+8a. **Carried in (deadline mode, James 2026-11-19):**
+   - **BUG-001, magic-link sign-in** (`docs/BUGS.md`). Check (1) StrictMode running the exchange twice (guard it so it runs exactly once), (2) email link scanners pre-consuming the one-time link (consider Supabase email OTP codes instead), and (3) a missing PKCE verifier across browsers or tabs.
+   - **A CI browser-test (Playwright E2E) job** in `.github/workflows/ci.yml`: a Postgres service with `trail_test`, uv, npm, and `npx playwright install --with-deps chromium`.
 9. **`docs/TEST_REPORT.md`** must cover:
    - (a) checklist summary: totals, pass count after retest, grouped by screen;
    - (b) bugs found and fixed (from BUGS.md);
