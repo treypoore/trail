@@ -4,8 +4,8 @@ The agents update this file at the end of every phase and whenever they get bloc
 
 ## Current status
 - **Mode:** DEADLINE MODE (James, 2026-11-19). 5.3, 5.4 and 6.2 are due 2026-11-19 22:00. Run order: 1 → 2 → 3 → 4 → 5 → 6 → 9A. Phases 7, 8, 9 and 10 are deferred to v1.1.
-- **Current phase:** Phase 1 ✅ verified (G1.3: password login verified by James; magic link is BUG-001, deferred to 9A). Next: Phase 2 (sources and the ingestion pipeline)
-- **Last verified:** Phase 1 on 2026-11-19 (verifier: AC1.1, 1.2, 1.3, 1.5 PASS and AC1.4 Playwright PASS at 4ceeb4d; the G1.3 manual login is pending)
+- **Current phase:** Phase 2 ✅ verified. Next: Phase 3 (concepts and canonicalization; relations cut)
+- **Last verified:** Phase 2 on 2026-11-19 (verifier: AC2.1–AC2.7 PASS at 4944d0b). Before that, Phase 1 on 2026-11-19 (verifier: AC1.1, 1.2, 1.3, 1.5 PASS and AC1.4 Playwright PASS at 4ceeb4d; the G1.3 manual login is pending)
 - **Live URLs:** web: n/a · API: n/a
 - **Release:** R1 ☐ local · ☐ deployed  |  R2 ☐ local · ☐ deployed
 
@@ -14,7 +14,7 @@ The agents update this file at the end of every phase and whenever they get bloc
 |---|---|---|---|---|
 | 0 Foundation | ✅ | 2026-11-19 | `phase-0` | 48 backend + 22 frontend tests, 10 E2E; Tailwind v4 (no tailwind.config.ts); `tsc -b` type-check |
 | 1 Data + auth | ✅ (password login verified at G1.3; magic link = BUG-001, 9A) | 2026-11-19 | `phase-1` | 197 backend + 64 frontend tests, 22 E2E (2 viewports); migrations 0001–0002; RLS on all 18 app relations |
-| 2 Ingestion | ☐ | | | |
+| 2 Ingestion | ✅ | 2026-11-19 | `phase-2` | 468 backend + 126 frontend tests, 30 E2E; migration 0003; `make seed` cut; YouTube always needs_input |
 | 3 Concepts | ☐ | | | |
 | 4 Review (FSRS) | ☐ | | | |
 | 5 Tutor | ☐ | | | |
@@ -95,6 +95,11 @@ Earlier, resolved 2026-11-19 by James (Phase 0):
 - The CI browser-test (Playwright E2E) job is added in **Phase 9A** (James, 2026-11-19).
 - `tsc -b` (every tsconfig has `noEmit`) satisfies the `tsc --noEmit` wording in CLAUDE.md §6 / BUILD_PLAN; `make lint` and CI run `npm run typecheck`.
 - API security headers (SECURITY §5: HSTS, nosniff, Referrer-Policy, X-Frame-Options) are added in **Phase 9A**.
+
+## Phase 2 follow-ups (from the verifier)
+- **Userinfo URLs are stored.** `http://user:pw@host/` is blocked at fetch, but the raw URL with credentials is saved in `app.sources.url`. Fix in the Phase 3 backend wave: reject userinfo with a 422 at the API.
+- `make seed` is still a stub (cut in deadline mode; not an AC).
+- The Phase 6 note stands: `FETCH_BOT_URL` must be set to the app's domain, and the unused `youtube-transcript-api` dependency can be dropped.
 
 ## Known bugs
 - **BUG-001** (open, owned by 9A): magic-link sign-in always reports "expired or already used". Hypotheses: StrictMode double exchange, an email scanner pre-consuming the link, or a missing PKCE verifier. Password login is unaffected. Details are in `docs/BUGS.md`.

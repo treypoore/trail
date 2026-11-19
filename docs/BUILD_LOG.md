@@ -104,3 +104,27 @@ Use the same structure every time:
   - The export's 6 MB Lambda limit is a Phase 6 risk.
   - E2E is not in CI yet; that's planned for 9A.
   - The AWS_LAMBDA_FUNCTION_NAME guard was skipped (it would need a new env var).
+
+## Phase 2: Sources and the ingestion pipeline  (2026-11-19)
+- Agent wall-clock: 0:46 (01:33 → 02:19 build; verifier finished shortly after)  |  James's hands-on time: ~5 min (one real-embedding smoke test, plus the magic-link retests, which are logged under BUG-001)
+- Prompts that drove the work:
+  1. "/build-phase 1" then the deadline-mode instruction, which ran Phase 2 straight after Phase 1 closed. The Phase 2 Plan ran while the Phase 1 verifier was working.
+  2. Fixed interfaces up front. The ai-engineer got exact signatures for `EmbeddingProvider`, `chunk_text` and `log_llm_call`, and the backend engineer coded against them in parallel. No rework.
+  3. The ai-engineer and test-engineer were told not to run DB-backed tests while the backend engineer owned `trail_test`, which avoided schema-drop collisions.
+- Subagents used: Plan, ai-engineer (embeddings and chunker), backend-engineer (queue, worker, fetch guard, pipeline, sources API), frontend-engineer (Add Source, Library, detail, polling; later the `/auth/callback` magic-link fix), test-engineer (types swap, add-source E2E), verifier. `code-reviewer` was skipped by the deadline-mode rule.
+- What broke and how it was fixed:
+  - Wikipedia returned 403 to a bare `TrailBot/1.0` → SECURITY §3 asks for a UA with a contact URL → new `FETCH_BOT_URL` setting (37b0e20).
+  - axe `scrollable-region-focusable` on the source text preview at 390 px → made the preview keyboard-focusable (4944d0b).
+  - Two full E2E runs had 6 and 8 timeouts while the Mac was overloaded (load average ~150) → environmental; reruns passed 30/30.
+  - My first docs commit used `git commit -a` and swept in the test engineer's unfinished edits → undone before any push; now staging named files only.
+- Verification evidence:
+  - AC2.1: a fixture note went from 202 to ready in 0.6 s, with 3 chunks, 0 null embeddings, and offsets that round-trip.
+  - AC2.2: the Wikipedia article reached ready with the title extracted.
+  - AC2.3: 15 SSRF targets ended `failed(fetch_blocked)`, `file:` and `gopher:` got 422, and a canary listener saw zero connections.
+  - AC2.4: YouTube went to needs_input, and a pasted transcript went to ready.
+  - AC2.5: a worker killed in `embedding` and in `mapping` resumed after the 60 s lease with identical chunks and no re-embedding.
+  - AC2.6: a duplicate returned 200 with `duplicate: true`.
+  - AC2.7: 15 isolation tests, and 30 E2E tests at both viewports. Screenshots are in docs/evidence/phase-2/.
+- Real-embedding smoke test (James-approved): 1 chunk, 1536-d, provider `openai`, 361 tokens, $0.000007.
+- Eval results: n/a (no eval suite until Phase 3).
+- Scope cuts / deviations: no YouTube fetch (deadline mode); `make seed` cut; the SQS queue is a skeleton for Phase 6; a killed worker's job resumes after the 60–90 s lease, not instantly.
