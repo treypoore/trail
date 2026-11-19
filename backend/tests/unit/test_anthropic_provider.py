@@ -101,3 +101,97 @@ def test_build_llm_fake_and_missing_key() -> None:
     assert isinstance(build_llm(Settings(_env_file=None, ai_fake=True)), FakeLLMProvider)
     with pytest.raises(AIConfigurationError):
         build_llm(Settings(_env_file=None, env="local", ai_fake=False, anthropic_api_key=""))
+
+
+# ---------------------------------------------------------------- grounded tutor request shape
+async def test_grounded_answer_request_shape_and_parsing() -> None:
+    from trail.ai.providers.base import SearchResultInput
+
+    cite = SimpleNamespace(
+        type="search_result_location",
+        search_result_index=1,
+        source="chunk:abc",
+        cited_text="Second sentence is here and is long enough.",
+        start_block_index=0,
+        end_block_index=1,
+        title="t",
+    )
+    response = SimpleNamespace(
+        content=[
+            SimpleNamespace(type="text", text="Answer part. ", citations=[cite]),
+            SimpleNamespace(type="text", text="Plain.", citations=None),
+        ],
+        stop_reason="end_turn",
+        model="claude-sonnet-5-5",
+        usage=SimpleNamespace(input_tokens=30, output_tokens=7, cache_read_input_tokens=0),
+    )
+    client = StubClient(response)
+    provider = AnthropicLLMProvider(api_key="x", fast_model="fast", client=client)
+    text_one = (
+        "First sentence is here and is long enough. Second sentence is here and is long enough."
+    )
+    raw = await provider.grounded_answer(
+        model="smart",
+        system="sys",
+        history=[{"role": "user", "content": "q0"}, {"role": "assistant", "content": "a0"}],
+        question="What now?",
+        results=[
+            SearchResultInput("chunk:111", "Doc · part 1", text_one),
+            SearchResultInput("chunk:222", "Doc · part 2", "Other."),
+        ],
+        max_tokens=600,
+    )
+    sent = client.calls[0]
+    assert "output_config" not in sent
+    assert "tools" not in sent
+    assert sent["timeout"] == 20.0
+    assert sent["max_tokens"] == 600
+    assert sent["model"] == "smart"
+    assert sent["messages"][:2] == [
+        {"role": "user", "content": "q0"},
+        {"role": "assistant", "content": "a0"},
+    ]
+    blocks = sent["messages"][2]["content"]
+    assert [b["type"] for b in blocks] == ["search_result", "search_result", "text"]
+    assert blocks[0]["source"] == "chunk:111"
+    assert blocks[0]["title"] == "Doc · part 1"
+    assert blocks[0]["citations"] == {"enabled": True}
+    assert "".join(c["text"] for c in blocks[0]["content"]) == text_one
+    assert len(blocks[0]["content"]) == 2  # sentence-sized citable blocks
+    assert blocks[2]["text"] == "What now?"
+    assert [b.text for b in raw.blocks] == ["Answer part. ", "Plain."]
+    assert raw.blocks[0].citations[0].search_result_index == 1
+    assert raw.blocks[0].citations[0].source == "chunk:abc"
+    assert raw.blocks[1].citations == []
+    assert raw.input_tokens == 30
+    assert raw.output_tokens == 7
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (anthropic.APITimeoutError(httpx.Request("POST", "https://x")), "llm_timeout"),
+        (
+            anthropic.APIConnectionError(request=httpx.Request("POST", "https://x")),
+            "llm_unreachable",
+        ),
+    ],
+)
+async def test_grounded_answer_errors_become_provider_errors(error: Exception, code: str) -> None:
+    provider = AnthropicLLMProvider(api_key="x", fast_model="fast", client=StubClient(error=error))
+    with pytest.raises(LLMProviderError) as exc:
+        await provider.grounded_answer(
+            model="m", system="s", history=[], question="q", results=[], max_tokens=10
+        )
+    assert exc.value.code == code
+
+
+async def test_grounded_answer_refusal_maps_to_llm_refused() -> None:
+    provider = AnthropicLLMProvider(
+        api_key="x", fast_model="fast", client=StubClient(_message("", stop="refusal"))
+    )
+    with pytest.raises(LLMProviderError) as exc:
+        await provider.grounded_answer(
+            model="m", system="s", history=[], question="q", results=[], max_tokens=10
+        )
+    assert exc.value.code == "llm_refused"

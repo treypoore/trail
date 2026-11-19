@@ -510,6 +510,7 @@ class TutorMessage(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     segments: Mapped[Any | None] = mapped_column(JSONB)
     grounded: Mapped[bool | None] = mapped_column(Boolean)
+    partial: Mapped[bool | None] = mapped_column(Boolean)
     retrieved: Mapped[Any | None] = mapped_column(JSONB)
     created_at: Mapped[dt.datetime] = _created_at()
 

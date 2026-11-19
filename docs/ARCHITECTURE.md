@@ -324,6 +324,7 @@ create table app.tutor_messages (
   content text not null,
   segments jsonb,                             -- assistant: [{text, citations:[{n, chunk_id, source_id, cited_text}]}]
   grounded boolean,
+  partial boolean,                            -- some answer text is uncited (AI_SPEC §7.3)
   retrieved jsonb,                            -- [{chunk_id, score, rank}]
   created_at timestamptz not null default now()
 );
@@ -429,9 +430,9 @@ Errors always use the envelope `{"error":{"code":"not_found","message":"..."}}`.
 | `GET /review/stats` | Dashboard numbers | `{due_today, new_available, reviews_7d, recall_rate_7d (null if none), streak, streak_days:[7 bools, oldest first, today last]}`. `due_today` counts reviewed cards due now or earlier; days are local days in `users.timezone`; the streak holds until the local day ends. |
 | `PATCH /cards/{id}` | Edit front/back/explanation, suspend/unsuspend | Body any of `{front, back, explanation, status: "active"|"suspended"}` (unknown fields 422; the evidence quote is never editable). Returns the card. Content edits set `user_edited` and log a `card/edit` correction; status changes log `suspend`/`unsuspend`. |
 | `DELETE /cards/{id}` | Soft delete | 204; sets `status=deleted` and logs a `card/delete` correction. |
-| `POST /tutor/threads` | New thread | `{scope}`. |
-| `GET /tutor/threads`, `GET /tutor/threads/{id}` | List / messages | |
-| `POST /tutor/threads/{id}/messages` | Ask | `{question}` (max 1,000 chars). Returns the assistant message with `segments`, `grounded`, `citations`. Rate-limited. Synchronous. |
+| `POST /tutor/threads` | New thread (201) | `{scope}`: `{"type":"all"}` \| `{"type":"source","id":uuid}` \| `{"type":"concept","id":uuid}`. A source/concept that is not the caller's (or is merged/deleted) is 404. Returns `{id, title, scope, created_at}`. |
+| `GET /tutor/threads`, `GET /tutor/threads/{id}` | List / messages | List: `{items:[ThreadOut]}` newest first. Detail: `{thread: ThreadOut, messages: [MessageOut]}` oldest first. |
+| `POST /tutor/threads/{id}/messages` | Ask | `{question}` (1-1,000 chars after trim; blank is 422). Returns the assistant `MessageOut`: `{id, role, content, segments:[{text, citations:[{n, chunk_id, source_id, source_title, cited_text}]}], grounded, partial, created_at}`. 404 foreign thread; 429 `rate_limited` (+`Retry-After`) over `LIMIT_TUTOR_DAY`; 503 `ai_unavailable` when the global daily budget is spent or the provider fails. Synchronous. |
 | `GET /goals`, `POST /goals`, `PATCH /goals/{id}` | Goal CRUD | Creating a goal deactivates the previous active one; the goal is embedded on save. |
 | `GET /reports`, `GET /reports/{id}` | Reports | |
 | `POST /reports/generate` | `{week_start?}` | **202**. Default is the current week to date. Limited to 3 per day. |

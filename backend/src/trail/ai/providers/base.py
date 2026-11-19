@@ -63,6 +63,41 @@ class StructuredRaw:
     stop_reason: str | None
 
 
+@dataclass(slots=True)
+class SearchResultInput:
+    """One retrieved chunk offered to the model as a ``search_result`` block."""
+
+    source: str  # "chunk:<chunk_uuid>"
+    title: str
+    text: str
+
+
+@dataclass(slots=True)
+class RawCitation:
+    search_result_index: int
+    source: str
+    cited_text: str
+
+
+@dataclass(slots=True)
+class RawTextBlock:
+    text: str
+    citations: list[RawCitation]
+
+
+@dataclass(slots=True)
+class GroundedRaw:
+    """A raw grounded answer: text blocks with their native citations. Not validated."""
+
+    blocks: list[RawTextBlock]
+    model: str
+    input_tokens: int
+    output_tokens: int
+    cache_read_tokens: int
+    latency_ms: int
+    stop_reason: str | None
+
+
 class LLMProviderError(RuntimeError):
     """An LLM call failed. ``code`` is safe to store and show (for example ``llm_rate_limited``,
     ``llm_refused``); it never holds provider response bodies, keys or source text."""
@@ -87,3 +122,14 @@ class LLMProvider(Protocol):
         schema: type[BaseModel],
         max_tokens: int,
     ) -> StructuredRaw: ...
+
+    async def grounded_answer(
+        self,
+        *,
+        model: str,
+        system: str,
+        history: list[dict[str, str]],
+        question: str,
+        results: list[SearchResultInput],
+        max_tokens: int,
+    ) -> GroundedRaw: ...

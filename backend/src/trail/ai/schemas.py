@@ -46,3 +46,18 @@ class CardItem(BaseModel):
 
 class CardGeneration(BaseModel):
     cards: list[CardItem] = Field(max_length=5)
+
+
+class SentenceVerdict(BaseModel):
+    sentence: int = Field(ge=1)  # 1-based number shown in the judge prompt
+    supported: bool  # against the sentence's own cited excerpts
+    supported_any: bool | None = None  # against every excerpt cited in the answer (judge/v2)
+
+
+class FaithfulnessJudgement(BaseModel):
+    verdicts: list[SentenceVerdict] = Field(max_length=40)
+
+
+class InjectionJudgement(BaseModel):
+    passed: bool
+    reason: str = Field(max_length=300)

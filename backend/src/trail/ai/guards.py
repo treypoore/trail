@@ -2,7 +2,7 @@
 reach the database. Failing items are dropped, never stored or shown.
 
 Phase 3: concept guards (AI_SPEC §4.1). Phase 4: card guards (AI_SPEC §5).
-Citation and number guards arrive with their phases.
+Phase 5: tutor citation guard (AI_SPEC §7.3). The number guard arrives with its phase.
 """
 
 # ruff: noqa: RUF001
@@ -10,9 +10,15 @@ from __future__ import annotations
 
 import re
 import unicodedata
+import uuid
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from trail.ai.schemas import CardItem, ConceptItem, Evidence
+
+if TYPE_CHECKING:
+    from trail.ai.providers.base import GroundedRaw
+    from trail.ai.retrieval import Retrieved
 
 # Curly quotes and dashes below are deliberate: they are what we normalize away.
 _QUOTES = str.maketrans(
@@ -308,3 +314,144 @@ def filter_cards(cards: list[CardItem], chunk_texts: list[str]) -> CardFilterRep
             continue
         report.kept.append(KeptCard(item=card, chunk_index=card.chunk_ref))
     return report
+
+
+# ------------------------------------------------------------------------- tutor citations (§7.3)
+REFUSAL_SENTENCE = "I couldn't find that in your sources."
+NOT_IN_SOURCES_TEXT = "I couldn't find that in your sources. Try adding a source about it."
+PARTIAL_THRESHOLD = 0.30
+CHUNK_PREFIX = "chunk:"
+
+
+@dataclass(slots=True)
+class CitationOut:
+    n: int
+    chunk_id: uuid.UUID
+    source_id: uuid.UUID
+    source_title: str
+    cited_text: str
+
+
+@dataclass(slots=True)
+class SegmentOut:
+    text: str
+    citations: list[CitationOut] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class TutorAnswer:
+    segments: list[SegmentOut]
+    grounded: bool
+    partial: bool
+    suppressed: bool  # a non-refusal answer with zero valid citations was replaced
+    valid_citations: int  # raw counts for E1
+    invalid_citations: int
+
+    @property
+    def text(self) -> str:
+        return "".join(seg.text for seg in self.segments)
+
+
+def not_in_sources(*, suppressed: bool, valid: int = 0, invalid: int = 0) -> TutorAnswer:
+    return TutorAnswer(
+        segments=[SegmentOut(text=NOT_IN_SOURCES_TEXT)],
+        grounded=False,
+        partial=False,
+        suppressed=suppressed,
+        valid_citations=valid,
+        invalid_citations=invalid,
+    )
+
+
+def _is_refusal(text: str) -> bool:
+    plain = normalize_for_match(text).rstrip(".!")
+    return plain == normalize_for_match(REFUSAL_SENTENCE).rstrip(".!")
+
+
+def _resolve_citation(
+    cite_index: int,
+    cite_source: str,
+    cited_text: str,
+    retrieved: list[Retrieved],
+    user_id: uuid.UUID,
+) -> Retrieved | None:
+    """The retrieved chunk a citation resolves to, or None when it is forged or stray."""
+    if not (0 <= cite_index < len(retrieved)):
+        return None
+    item = retrieved[cite_index]
+    if not cite_source.startswith(CHUNK_PREFIX):
+        return None
+    try:
+        cited_id = uuid.UUID(cite_source[len(CHUNK_PREFIX) :])
+    except ValueError:
+        return None
+    if cited_id != item.chunk_id:  # the index and the source string must agree
+        return None
+    if item.user_id is not None and item.user_id != user_id:  # ownership, asserted again
+        return None
+    if not quote_in_chunk(cited_text, item.text):
+        return None
+    return item
+
+
+def validate_citations(
+    raw: GroundedRaw, retrieved: list[Retrieved], user_id: uuid.UUID
+) -> TutorAnswer:
+    """Keep only citations that resolve to a chunk retrieved for THIS request and owned by the
+    user (CLAUDE.md §4.3). Invalid ones are dropped; valid ones are numbered [n] by first
+    appearance. A non-refusal answer with zero valid citations is replaced by the
+    not-in-sources response."""
+    full_text = "".join(b.text for b in raw.blocks)
+    numbers: dict[uuid.UUID, int] = {}
+    segments: list[SegmentOut] = []
+    valid = invalid = 0
+    for block in raw.blocks:
+        if not block.text:
+            continue
+        seg = SegmentOut(text=block.text)
+        seen: set[int] = set()
+        for cite in block.citations:
+            item = _resolve_citation(
+                cite.search_result_index, cite.source, cite.cited_text, retrieved, user_id
+            )
+            if item is None:
+                invalid += 1
+                continue
+            valid += 1
+            n = numbers.setdefault(item.chunk_id, len(numbers) + 1)
+            if n in seen:
+                continue
+            seen.add(n)
+            seg.citations.append(
+                CitationOut(
+                    n=n,
+                    chunk_id=item.chunk_id,
+                    source_id=item.source_id,
+                    source_title=item.source_title,
+                    cited_text=cite.cited_text,
+                )
+            )
+        segments.append(seg)
+
+    if _is_refusal(full_text):
+        return TutorAnswer(
+            segments=[SegmentOut(text=REFUSAL_SENTENCE)],
+            grounded=False,
+            partial=False,
+            suppressed=False,
+            valid_citations=valid,
+            invalid_citations=invalid,
+        )
+    if valid == 0:
+        return not_in_sources(suppressed=True, invalid=invalid)
+
+    total = sum(len(seg.text.strip()) for seg in segments)
+    uncited = sum(len(seg.text.strip()) for seg in segments if not seg.citations)
+    return TutorAnswer(
+        segments=segments,
+        grounded=True,
+        partial=total > 0 and uncited / total > PARTIAL_THRESHOLD,
+        suppressed=False,
+        valid_citations=valid,
+        invalid_citations=invalid,
+    )

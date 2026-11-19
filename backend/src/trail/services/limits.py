@@ -42,3 +42,42 @@ async def consume_source_quota(
             f"It resets at {reset:%Y-%m-%d %H:%M} UTC.",
             retry_after_s=max(1, int((reset - now).total_seconds())),
         )
+
+
+async def consume_tutor_quota(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    settings: Settings,
+    *,
+    now: dt.datetime | None = None,
+) -> None:
+    """Count one tutor question against today's limit and commit it before the LLM call.
+
+    The count is never refunded. Over the limit: 429 ``rate_limited`` with ``Retry-After``
+    (the over-limit attempt is still counted, which is harmless: the day resets it).
+    """
+    now = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
+    total = await UsageRepository(session).increment_tutor_questions(user_id, now.date())
+    await session.commit()
+    if total > settings.limit_tutor_day:
+        reset = next_utc_midnight(now)
+        raise RateLimitedError(
+            f"You've reached today's limit of {settings.limit_tutor_day} tutor questions. "
+            f"It resets at {reset:%Y-%m-%d %H:%M} UTC.",
+            retry_after_s=max(1, int((reset - now).total_seconds())),
+        )
+
+
+async def check_global_budget(
+    session: AsyncSession, settings: Settings, *, now: dt.datetime | None = None
+) -> None:
+    """Refuse AI work (503 ``ai_unavailable``) once today's (UTC) estimated spend hits the cap."""
+    now = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
+    day_start = dt.datetime.combine(now.date(), dt.time(), tzinfo=dt.UTC)
+    spent = await UsageRepository(session).llm_spend_since(day_start)
+    if spent >= settings.llm_daily_budget_usd:
+        raise AppError(
+            "ai_unavailable",
+            "The tutor is paused for today to keep costs in check. Please try again tomorrow.",
+            503,
+        )

@@ -182,4 +182,4 @@ async def test_downgrade_base_then_upgrade_head(migrated_db: str, db_engine: Asy
         )
         version = await conn.scalar(text("SELECT version_num FROM app.alembic_version"))
     assert tables == EXPECTED_TABLES | {"alembic_version"}
-    assert version == "0004_review_idempotency"
+    assert version == "0005_tutor_partial"

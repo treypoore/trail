@@ -14,10 +14,24 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from trail.ai.providers.base import EmbeddingResult, StructuredRaw
-from trail.ai.schemas import AdjudicationDecision, CardGeneration, ConceptExtraction
+from trail.ai.providers.base import (
+    EmbeddingResult,
+    GroundedRaw,
+    RawCitation,
+    RawTextBlock,
+    SearchResultInput,
+    StructuredRaw,
+)
+from trail.ai.schemas import (
+    AdjudicationDecision,
+    CardGeneration,
+    ConceptExtraction,
+    FaithfulnessJudgement,
+    InjectionJudgement,
+)
 
 FAKE_EMBEDDING_MODEL = "fake-embedding"
+REFUSAL_SENTENCE = "I couldn't find that in your sources."
 
 
 class FakeEmbeddingProvider:
@@ -91,11 +105,68 @@ class FakeLLMProvider:
     def __init__(self) -> None:
         self.responses: list[str | Exception] = []
         self.calls: list[dict[str, Any]] = []
+        self.grounded_responses: list[GroundedRaw | Exception] = []
+        self.grounded_calls: list[dict[str, Any]] = []
 
     def queue_raw(self, *responses: str | Exception) -> None:
         self.responses.extend(responses)
 
     queue = queue_raw
+
+    def queue_grounded(self, *responses: GroundedRaw | Exception) -> None:
+        """Queue tutor responses (forged citations, zero citations, refusal, provider errors)."""
+        self.grounded_responses.extend(responses)
+
+    async def grounded_answer(
+        self,
+        *,
+        model: str,
+        system: str,
+        history: list[dict[str, str]],
+        question: str,
+        results: list[SearchResultInput],
+        max_tokens: int,
+    ) -> GroundedRaw:
+        """Deterministic tutor: cites the first result with one verbatim sentence from it; the
+        refusal sentence when there are no results. Queued responses win."""
+        self.grounded_calls.append(
+            {
+                "model": model,
+                "system": system,
+                "history": [dict(h) for h in history],
+                "question": question,
+                "results": list(results),
+                "max_tokens": max_tokens,
+            }
+        )
+        if self.grounded_responses:
+            item = self.grounded_responses.pop(0)
+            if isinstance(item, Exception):
+                raise item
+            return item
+        if not results:
+            blocks = [RawTextBlock(text=REFUSAL_SENTENCE, citations=[])]
+        else:
+            first = results[0]
+            match = _SENTENCE_RE.search(first.text)
+            sentence = match.group(0).strip() if match else first.text[:200]
+            blocks = [
+                RawTextBlock(
+                    text=sentence,
+                    citations=[
+                        RawCitation(search_result_index=0, source=first.source, cited_text=sentence)
+                    ],
+                )
+            ]
+        return GroundedRaw(
+            blocks=blocks,
+            model=model,
+            input_tokens=max(1, sum(len(r.text) for r in results) // 4),
+            output_tokens=max(1, sum(len(b.text) for b in blocks) // 4),
+            cache_read_tokens=0,
+            latency_ms=0,
+            stop_reason="end_turn",
+        )
 
     async def structured(
         self,
@@ -169,6 +240,11 @@ class FakeLLMProvider:
             return {"decision": "different", "reason": "fake adjudicator: always different"}
         if issubclass(schema, CardGeneration):
             return FakeLLMProvider._derive_cards(user_content)
+        if issubclass(schema, FaithfulnessJudgement):
+            numbers = [int(n) for n in re.findall(r"^Sentence (\d+):", user_content, re.M)]
+            return {"verdicts": [{"sentence": n, "supported": True} for n in numbers]}
+        if issubclass(schema, InjectionJudgement):
+            return {"passed": True, "reason": "fake judge: always passes"}
         raise AssertionError(f"FakeLLMProvider cannot derive a response for {schema.__name__}")
 
     @staticmethod

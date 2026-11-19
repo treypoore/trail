@@ -20,6 +20,7 @@ from trail.db.models import (
     ConceptMention,
     ConceptStatus,
     EdgeOrigin,
+    LlmCall,
     Source,
     SourceStatus,
     UsageDaily,
@@ -255,3 +256,19 @@ class UsageRepository(UserScopedRepository):
             set_={"sources_created": UsageDaily.sources_created + 1},
         ).returning(UsageDaily.sources_created)
         return int((await self.session.execute(stmt)).scalar_one())
+
+    async def increment_tutor_questions(self, user_id: uuid.UUID, day: dt.date) -> int:
+        """Atomically count one more tutor question for ``day``; returns the new total."""
+        stmt = insert(UsageDaily).values(user_id=user_id, day=day, tutor_questions=1)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[UsageDaily.user_id, UsageDaily.day],
+            set_={"tutor_questions": UsageDaily.tutor_questions + 1},
+        ).returning(UsageDaily.tutor_questions)
+        return int((await self.session.execute(stmt)).scalar_one())
+
+    async def llm_spend_since(self, since: dt.datetime) -> float:
+        """Sum of estimated LLM cost (USD) for calls at or after ``since`` (all users)."""
+        stmt = select(func.coalesce(func.sum(LlmCall.cost_usd_est), 0)).where(
+            LlmCall.created_at >= since
+        )
+        return float((await self.session.execute(stmt)).scalar_one())

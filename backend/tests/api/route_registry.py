@@ -20,7 +20,16 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from trail.db.models import Card, CardType, Chunk, Concept, Source, SourceKind, SourceStatus
+from trail.db.models import (
+    Card,
+    CardType,
+    Chunk,
+    Concept,
+    Source,
+    SourceKind,
+    SourceStatus,
+    TutorThread,
+)
 
 # seed(session, owner_user_id) -> path params for a resource owned by that user
 Seeder = Callable[[AsyncSession, uuid.UUID], Awaitable[dict[str, str]]]
@@ -139,6 +148,17 @@ async def seed_card_for_list(session: AsyncSession, owner: uuid.UUID) -> dict[st
     return {"id": (await seed_card(session, owner))["card_id"]}
 
 
+async def seed_thread(session: AsyncSession, owner: uuid.UUID) -> dict[str, str]:
+    thread = TutorThread(user_id=owner, scope={"type": "all"}, title="A's private thread")
+    session.add(thread)
+    await session.flush()
+    return {"thread_id": str(thread.id)}
+
+
+async def seed_thread_for_list(session: AsyncSession, owner: uuid.UUID) -> dict[str, str]:
+    return {"id": (await seed_thread(session, owner))["thread_id"]}
+
+
 SOURCE = "/api/v1/sources/{source_id}"
 CARD = "/api/v1/cards/{card_id}"
 CONCEPT = "/api/v1/concepts/{concept_id}"
@@ -156,6 +176,13 @@ ID_ROUTES: list[IdRoute] = [
     IdRoute("POST", "/api/v1/review/{card_id}", seed_card, json={"rating": 3, "duration_ms": 900}),
     IdRoute("PATCH", CARD, seed_card, json={"front": "B was here"}),
     IdRoute("DELETE", CARD, seed_card),
+    IdRoute("GET", "/api/v1/tutor/threads/{thread_id}", seed_thread),
+    IdRoute(
+        "POST",
+        "/api/v1/tutor/threads/{thread_id}/messages",
+        seed_thread,
+        json={"question": "What beats cramming?"},
+    ),
     IdRoute("POST", CONCEPT + "/merge", seed_concept, json={"into_id": str(uuid.uuid4())}),
 ]
 
@@ -163,6 +190,7 @@ LIST_ROUTES: list[ListRoute] = [
     ListRoute("GET", "/api/v1/sources", seed_source_for_list),
     ListRoute("GET", "/api/v1/concepts", seed_concept_for_list),
     ListRoute("GET", "/api/v1/review/queue", seed_card_for_list),
+    ListRoute("GET", "/api/v1/tutor/threads", seed_thread_for_list),
 ]
 
 SELF_ROUTES: set[tuple[str, str]] = {
@@ -172,6 +200,7 @@ SELF_ROUTES: set[tuple[str, str]] = {
     ("GET", "/api/v1/review/stats"),  # caller-only aggregates; see test_review_api.py
     ("DELETE", "/api/v1/me"),
     ("POST", "/api/v1/sources"),  # creates for the caller only; see test_sources_api.py
+    ("POST", "/api/v1/tutor/threads"),  # creates for the caller; cross-tenant scope: test_tutor_api
 }
 
 # Routes that need no auth at all. Must stay tiny.
