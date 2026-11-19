@@ -61,4 +61,6 @@ known-first-party = ["trail"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+# macOS can mark the editable .pth "hidden", which Python 3.12.10+ skips; put src on the path explicitly.
+pythonpath = ["src"]
 addopts = "-ra"
