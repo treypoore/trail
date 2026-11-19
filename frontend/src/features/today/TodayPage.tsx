@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { AddSourceDialog } from '@/features/sources/AddSourceDialog'
 import { useSources } from '@/features/sources/api'
 import { SourceList, SourceListSkeleton } from '@/features/sources/SourceList'
+import { TodayHero } from '@/features/review/TodayHero'
 import { ApiStatus } from '@/features/today/ApiStatus'
 
 export function TodayPage() {
@@ -14,6 +15,7 @@ export function TodayPage() {
     <>
       <PageHeader title="Today" description="Your reviews, new ideas and progress at a glance." />
       <div className="grid gap-8">
+        <TodayHero />
         <AddBox />
         <RecentSources />
         <section aria-labelledby="system-status">

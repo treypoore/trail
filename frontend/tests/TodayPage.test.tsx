@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { makeSource, page } from './sources/fixtures'
-import { jsonResponse, mockFetch, renderApp, requestsOf, routeFetch } from './test-utils'
+import { jsonResponse, mockFetch, OK_ANY, renderApp, requestsOf, routeFetch } from './test-utils'
 
 const emptySources = () => jsonResponse(page([]))
 
@@ -97,7 +97,7 @@ describe('Today page sources', () => {
   })
 
   it('opens the Add Source dialog on the Notes tab from the add box', async () => {
-    mockFetch().mockImplementation(async () => jsonResponse({ status: 'ok', ...page([]) }))
+    mockFetch().mockImplementation(async () => jsonResponse(OK_ANY))
     const user = userEvent.setup()
     renderApp('/')
 

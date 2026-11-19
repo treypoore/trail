@@ -90,5 +90,15 @@ export function requestsOf(fetchMock: ReturnType<typeof mockFetch>) {
   }))
 }
 
-/** A body that satisfies both `/healthz` and an empty `GET /sources` page. */
-export const OK_ANY = { status: 'ok', items: [], next_cursor: null }
+/** A body that satisfies `/healthz`, an empty `GET /sources` page and an empty review-stats payload. */
+export const OK_ANY = {
+  status: 'ok',
+  items: [],
+  next_cursor: null,
+  due_today: 0,
+  new_available: 0,
+  reviews_7d: 0,
+  recall_rate_7d: null,
+  streak: 0,
+  streak_days: [false, false, false, false, false, false, false],
+}
