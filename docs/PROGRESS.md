@@ -64,6 +64,7 @@ Deadline mode (James, 2026-11-19):
 
 ## Approvals queued for James
 - [x] **G6.1, Phase 6 resource plan and cost approved by James (2026-11-19, about 07:15): about $1–5/month AWS plus provider pay-as-you-go, capped by `LLM_DAILY_BUDGET_USD`.** This approves the cost only. `git push`, the `supabase`/AWS commands and the secrets script remain gated on their own steps.
+- [x] **Secrets stored by James in `trail/prod/app` (us-east-2) via `scripts/put_secrets.sh` (2026-11-19).** Agents never saw the values.
 **Standing approvals (James, 2026-11-19):**
 - Every `make eval` run in Phases 3, 4 and 5 is pre-approved. **Stop and tell James if cumulative eval spend passes $3.** Spend is tracked below and summed from `app.llm_calls.cost_usd_est` for eval runs.
 - All other Phase 3–5 work is approved.
