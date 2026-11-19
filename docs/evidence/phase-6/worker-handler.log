@@ -1,0 +1,9 @@
+/var/task/urllib3/contrib/socks.py:50: DependencyWarning: SOCKS support in urllib3 requires the installation of optional dependencies: specifically, PySocks.  For more information, see https://urllib3.readthedocs.io/en/latest/advanced-usage.html#socks-proxies
+  warnings.warn(
+{"event": "keepalive_ok", "logger": "trail.worker.lambda", "level": "info", "timestamp": "2026-11-19T11:55:27.688138Z"}
+{"message_id": "m2", "error": "ConnectionError", "event": "sqs_record_failed", "logger": "trail.worker.lambda", "level": "error", "timestamp": "2026-11-19T11:55:27.733910Z"}
+{"keys": ["foo"], "event": "sqs_unknown_message", "logger": "trail.worker.lambda", "level": "error", "timestamp": "2026-11-19T11:55:27.734183Z"}
+{"reason": "not a JSON object", "event": "sqs_bad_message", "logger": "trail.worker.lambda", "level": "error", "timestamp": "2026-11-19T11:55:27.734566Z"}
+{"job_id": "22222222-2222-2222-2222-222222222222", "event": "job_not_found", "logger": "trail.worker.lambda", "level": "warning", "timestamp": "2026-11-19T11:55:27.755804Z"}
+{"enabled": false, "event": "weekly_fanout_ignored", "logger": "trail.worker.lambda", "level": "info", "timestamp": "2026-11-19T11:55:27.755984Z"}
+RESULT {"batchItemFailures": [{"itemIdentifier": "m2"}]}

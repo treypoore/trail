@@ -5,6 +5,8 @@
 #            manylinux x86_64 wheels into the Lambda package; no Docker). It then deploys the
 #            CloudFormation stack and writes amplify_outputs.json (custom.apiUrl) for the SPA.
 # frontend : builds the Vite SPA in frontend/. VITE_* variables come from Hosting env vars.
+# Every command runs from the repo root; any `cd` is inside a subshell so no state leaks between
+# commands or phases.
 # Custom headers (CSP etc.) live in customHttp.yml; SPA rewrites are set in the console.
 version: 1
 backend:
@@ -26,12 +28,12 @@ frontend:
     preBuild:
       commands:
         - nvm use 22 || (nvm install 22 && nvm use 22)
-        - cd frontend && npm ci --no-audit --no-fund
+        - (cd frontend && npm ci --no-audit --no-fund)
     build:
       commands:
         # Normally written by pipeline-deploy above; regenerate if the file did not carry over.
         - test -f frontend/src/amplify_outputs.json || npx ampx generate outputs --branch "$AWS_BRANCH" --app-id "$AWS_APP_ID" --out-dir frontend/src
-        - cd frontend && npm run build
+        - (cd frontend && npm run build)
   artifacts:
     baseDirectory: frontend/dist
     files:

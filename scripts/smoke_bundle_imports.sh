@@ -12,7 +12,7 @@ case "$BUNDLE" in /*) ;; *) BUNDLE="$REPO_ROOT/$BUNDLE";; esac
 for f in lambda_api.py migrate_handler.py worker/lambda_handler.py; do
   [ -f "$BUNDLE/trail/$f" ] || { echo "MISSING handler file: trail/$f" >&2; exit 1; }
 done
-[ -f "$BUNDLE/alembic.ini" ] && [ -d "$BUNDLE/alembic" ] || { echo "MISSING alembic in bundle" >&2; exit 1; }
+[ -f "$BUNDLE/alembic.ini" ] && [ -f "$BUNDLE/trail_migrations/env.py" ] || { echo "MISSING migrations in bundle" >&2; exit 1; }
 if [ "${SKIP_DOCKER_SMOKE:-0}" = "1" ] || ! docker info >/dev/null 2>&1; then
   echo "NOTE: Docker unavailable or skipped; handler files exist but imports were NOT exercised."
   exit 0

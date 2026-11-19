@@ -1,0 +1,29 @@
+scripts/build_lambda_bundle.sh .build/lambda
+==> Installing dependencies for linux x86_64 / CPython 3.12 into .build/lambda
+==> Copying application code
+==> Seeding tiktoken cache
+wrote .build/lambda/tiktoken_cache/9b5ad71b2ce5302211f9c61530b329a4922fc6a4 (1681126 bytes)
+==> Dropping boto3/botocore/s3transfer/jmespath (provided by the Lambda runtime)
+==> Stripping tests, caches, type stubs and bytecode
+
+==> Top 10 largest entries in the bundle (MB)
+     17.9  ./sqlalchemy
+     16.5  ./anthropic
+     14.7  ./openai
+     14.4  ./cryptography
+     13.4  ./asyncpg
+     10.5  ./lxml
+      5.0  ./pydantic_core
+      3.6  ./tiktoken
+      2.8  ./yaml
+      2.7  ./regex
+
+Unzipped bundle size: 132 MB (limit 200 MB; Lambda hard limit is 250 MB)
+OK
+==> Importing handlers inside public.ecr.aws/lambda/python:3.12 (linux/amd64)
+/var/task/urllib3/contrib/socks.py:50: DependencyWarning: SOCKS support in urllib3 requires the installation of optional dependencies: specifically, PySocks.  For more information, see https://urllib3.readthedocs.io/en/latest/advanced-usage.html#socks-proxies
+  warnings.warn(
+ok trail.lambda_api.handler
+ok trail.worker.lambda_handler.handler
+ok trail.migrate_handler.handler
+make lambda-bundle  1.22s user 3.35s system 41% cpu 11.081 total

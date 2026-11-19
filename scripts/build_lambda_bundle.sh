@@ -32,8 +32,15 @@ uv pip install --no-cache --quiet --target "$OUT" \
 
 echo "==> Copying application code"
 cp -R "$REPO_ROOT/backend/src/trail" "$OUT/trail"
-cp -R "$REPO_ROOT/backend/alembic" "$OUT/alembic"
-cp "$REPO_ROOT/backend/alembic.ini" "$OUT/alembic.ini"
+# The alembic LIBRARY is installed at $OUT/alembic/, so the migrations must NOT use that name.
+# They go to trail_migrations/ and the bundle gets its own alembic.ini pointing there
+# (trail.migrate_handler only reads script_location from the ini, so no code change is needed).
+cp -R "$REPO_ROOT/backend/alembic" "$OUT/trail_migrations"
+sed -e 's|^script_location *=.*|script_location = %(here)s/trail_migrations|' \
+    -e '/^prepend_sys_path/d' \
+    "$REPO_ROOT/backend/alembic.ini" > "$OUT/alembic.ini"
+grep -q '^script_location = %(here)s/trail_migrations$' "$OUT/alembic.ini" \
+  || { echo "FAIL: could not rewrite script_location in the bundle alembic.ini" >&2; exit 1; }
 
 # tiktoken downloads its BPE file on first use; Lambda has no useful cache dir, so ship it.
 SEED="$REPO_ROOT/backend/scripts/seed_tiktoken_cache.py"
@@ -68,6 +75,14 @@ find "$OUT" -type d -name '*.dist-info' -exec sh -c 'rm -f "$1"/RECORD "$1"/INST
 rm -rf "${OUT:?}/bin"
 
 # Reproducible-ish timestamps do not matter here; size does.
+# Structure check: migrations present and the alembic library untouched.
+for f in trail_migrations/env.py alembic/command.py; do
+  [ -f "$OUT/$f" ] || { echo "FAIL: bundle is missing $f" >&2; exit 3; }
+done
+ls "$OUT"/trail_migrations/versions/0001*.py >/dev/null 2>&1 \
+  || { echo "FAIL: bundle is missing trail_migrations/versions/0001*.py" >&2; exit 3; }
+[ ! -e "$OUT/alembic/versions" ] || { echo "FAIL: migrations leaked into the alembic library dir" >&2; exit 3; }
+
 SIZE_KB=$(du -sk "$OUT" | cut -f1)
 SIZE_MB=$(( (SIZE_KB + 1023) / 1024 ))
 echo

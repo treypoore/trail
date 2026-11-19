@@ -9,7 +9,7 @@
 #         scripts/put_secrets.sh --dry-run   list the key names it would write; calls nothing
 #
 # Keys (DEPLOY section 3): ANTHROPIC_API_KEY, OPENAI_API_KEY, DATABASE_URL,
-#   [DATABASE_URL_MIGRATE optional], SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+#   [DATABASE_URL_MIGRATE: the Supabase SESSION pooler URL (port 5432), recommended], SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 # Every run replaces the whole secret, so enter all values each time.
 # Works with macOS's bash 3.2 (no associative arrays).
 set -euo pipefail
@@ -45,7 +45,12 @@ echo
 
 for k in "${KEYS[@]}"; do
   suffix=""; is_optional "$k" && suffix=" (optional)"
-  IFS= read -r -s -p "$k$suffix: " val </dev/tty
+  case "$k" in
+    DATABASE_URL) label="$k (Supabase TRANSACTION pooler, port 6543, postgresql+asyncpg://)";;
+    DATABASE_URL_MIGRATE) label="$k (Supabase SESSION pooler URL, port 5432 on the pooler host, postgresql+asyncpg://; recommended, NOT the direct db.<ref>.supabase.co host: it is IPv6-only and Lambda has no IPv6)";;
+    *) label="$k";;
+  esac
+  IFS= read -r -s -p "$label$suffix: " val </dev/tty
   echo
   if [ -z "$val" ] && ! is_optional "$k"; then
     echo "  $k is required." >&2; exit 1
@@ -63,10 +68,19 @@ case "$(get DATABASE_URL)" in
   *:6543/*) ;;
   *) echo "WARNING: DATABASE_URL does not use port 6543 (the transaction pooler). Continue only if intended." >&2;;
 esac
-if [ -n "$(get DATABASE_URL_MIGRATE)" ]; then
+if [ -z "$(get DATABASE_URL_MIGRATE)" ]; then
+  echo "WARNING: DATABASE_URL_MIGRATE is empty, so migrations will use the 6543 transaction pooler. Use the SESSION pooler (port 5432) URL for DDL / CREATE EXTENSION." >&2
+else
   case "$(get DATABASE_URL_MIGRATE)" in
     postgresql+asyncpg://*) ;;
     *) echo "DATABASE_URL_MIGRATE must start with postgresql+asyncpg://" >&2; exit 1;;
+  esac
+  case "$(get DATABASE_URL_MIGRATE)" in
+    *@db.*.supabase.co*) echo "DATABASE_URL_MIGRATE looks like the DIRECT host (IPv6-only; Lambda cannot reach it). Use the session pooler host (…pooler.supabase.com:5432)." >&2; exit 1;;
+  esac
+  case "$(get DATABASE_URL_MIGRATE)" in
+    *:5432/*) ;;
+    *) echo "WARNING: DATABASE_URL_MIGRATE does not use port 5432 (session pooler)." >&2;;
   esac
 fi
 case "$(get SUPABASE_URL)" in

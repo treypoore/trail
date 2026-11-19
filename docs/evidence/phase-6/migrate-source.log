@@ -1,0 +1,7 @@
+{"event": "Running upgrade  -> 0001_initial, initial schema: app schema, enums, all ARCHITECTURE \u00a74 tables, indexes, RLS", "logger": "alembic.runtime.migration", "level": "info", "timestamp": "20
+{"event": "Running upgrade 0001_initial -> 0002_deleted_users, deleted_users tombstone; RLS on alembic_version", "logger": "alembic.runtime.migration", "level": "info", "timestamp": "2026-11-19T11:55:
+{"event": "Running upgrade 0002_deleted_users -> 0003_fk_indexes, FK indexes for source deletion cascades", "logger": "alembic.runtime.migration", "level": "info", "timestamp": "2026-11-19T11:55:57.66
+{"event": "Running upgrade 0003_fk_indexes -> 0004_review_idempotency, Review idempotency key", "logger": "alembic.runtime.migration", "level": "info", "timestamp": "2026-11-19T11:55:57.671129Z"}
+{"event": "Running upgrade 0004_review_idempotency -> 0005_tutor_partial, tutor_messages.partial: persist the \"some of this isn't cited\" flag (AI_SPEC \u00a77.3)", "logger": "alembic.runtime.migrati
+RUN1 {'status': 'ok', 'head': '0005_tutor_partial'}
+RUN2 {'status': 'ok', 'head': '0005_tutor_partial'}

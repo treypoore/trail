@@ -1,0 +1,90 @@
+/usr/local/bin/docker compose up -d --wait db
+ Container trail-db Running 
+ Container trail-db Waiting 
+ Container trail-db Healthy 
+cd backend && uv run --no-sync pytest
+============================= test session starts ==============================
+platform darwin -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/treypain/Desktop/trail/backend
+configfile: pyproject.toml
+testpaths: tests
+plugins: cov-7.1.0, anyio-4.16.0, asyncio-1.5.0, respx-0.23.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 724 items
+
+tests/api/test_concepts_api.py ................                          [  2%]
+tests/api/test_health_deep.py ......                                     [  3%]
+tests/api/test_isolation.py ...........................                  [  6%]
+tests/api/test_me.py ................................................... [ 13%]
+..........                                                               [ 15%]
+tests/api/test_review_api.py .......................                     [ 18%]
+tests/api/test_sources_api.py .............................              [ 22%]
+tests/api/test_tutor_api.py ..............                               [ 24%]
+tests/db/test_migrations.py ......                                       [ 25%]
+tests/db/test_rls.py ...                                                 [ 25%]
+tests/pipeline/test_cards_pipeline.py ............                       [ 27%]
+tests/pipeline/test_concepts_pipeline.py ............                    [ 28%]
+tests/pipeline/test_pipeline.py ......................                   [ 31%]
+tests/test_config.py ............                                        [ 33%]
+tests/test_config_env_parity.py .....                                    [ 34%]
+tests/test_errors.py .........                                           [ 35%]
+tests/test_health.py .............                                       [ 37%]
+tests/test_lambda_worker.py ...................                          [ 39%]
+tests/test_repo_hygiene.py ........                                      [ 41%]
+tests/test_worker_local.py ..........                                    [ 42%]
+tests/tutor/test_citation_guard.py ..............                        [ 44%]
+tests/tutor/test_retrieval.py .......                                    [ 45%]
+tests/tutor/test_service.py ....................                         [ 48%]
+tests/unit/test_anthropic_provider.py ............                       [ 49%]
+tests/unit/test_auth.py ............................................     [ 55%]
+tests/unit/test_card_guards.py ...........                               [ 57%]
+tests/unit/test_chunk.py .........................................       [ 62%]
+tests/unit/test_clean.py .......                                         [ 63%]
+tests/unit/test_e2e_api_script.py .......                                [ 64%]
+tests/unit/test_embed.py ......                                          [ 65%]
+tests/unit/test_embedding_providers.py .......................           [ 68%]
+tests/unit/test_eval_sentences.py .                                      [ 69%]
+tests/unit/test_extract.py ....                                          [ 69%]
+tests/unit/test_fetch.py ............................................... [ 76%]
+................................                                         [ 80%]
+tests/unit/test_fsrs_service.py ................                         [ 82%]
+tests/unit/test_guards.py ..............                                 [ 84%]
+tests/unit/test_lambda_api.py ......                                     [ 85%]
+tests/unit/test_lambda_safety.py .....                                   [ 86%]
+tests/unit/test_me_schemas.py .............                              [ 87%]
+tests/unit/test_migrate_handler.py .....                                 [ 88%]
+tests/unit/test_mint_script.py ...                                       [ 89%]
+tests/unit/test_pipeline_titles.py .......                               [ 90%]
+tests/unit/test_pricing_fallback.py ..                                   [ 90%]
+tests/unit/test_queue.py ........                                        [ 91%]
+tests/unit/test_secrets_loader.py .........                              [ 92%]
+tests/unit/test_session.py ....                                          [ 93%]
+tests/unit/test_source_schemas.py ...................                    [ 95%]
+tests/unit/test_tiktoken_bundle.py .......                               [ 96%]
+tests/unit/test_vector_search_path.py .....                              [ 97%]
+tests/unit/test_youtube.py ..................                            [100%]
+
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/urllib3/contrib/socks.py:50
+  /Users/treypain/Desktop/trail/backend/.venv/lib/python3.12/site-packages/urllib3/contrib/socks.py:50: DependencyWarning: SOCKS support in urllib3 requires the installation of optional dependencies: specifically, PySocks.  For more information, see https://urllib3.readthedocs.io/en/latest/advanced-usage.html#socks-proxies
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 724 passed, 1 warning in 45.46s ========================
+cd frontend && npm test
+
+> trail-frontend@0.0.0 test
+> vitest run
+
+
+ RUN  v5.1.1 /Users/treypain/Desktop/trail/frontend
+
+
+ Test Files  19 passed (19)
+      Tests  183 passed (183)
+   Start at  06:58:55
+   Duration  6.45s (tests 48%, import 21%, environment 20%, transform 6%, setup 5%)
+
+    Isolate  19 workers spawned · ~541ms startup each (spawn + environment, per file)
+             at least ~927ms faster with isolate: false — reuses workers across files instead of one per file
+

@@ -139,6 +139,11 @@ jobs:
       - name: make lambda-bundle (size check + handler import smoke)
         run: make lambda-bundle
 
+      - name: Migrate smoke (handler from the bundle x2, pgvector in public and extensions)
+        run: |
+          scripts/smoke_migrate.sh .build/lambda public
+          scripts/smoke_migrate.sh .build/lambda extensions
+
   e2e:
     name: E2E (Playwright, test-mode stack)
     runs-on: ubuntu-latest

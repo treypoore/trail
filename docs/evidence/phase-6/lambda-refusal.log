@@ -1,0 +1,10 @@
+--- ENV=test AUTH_TEST_MODE=true AWS_LAMBDA_FUNCTION_NAME=x
+REFUSED ValidationError 1 validation error for Settings   Value error, AUTH_TEST_MODE=true is never allowed inside AWS Lambda [type=value_error, input_value={'env': 'test', 'log_leve...bda_funct
+--- ENV=local AWS_LAMBDA_FUNCTION_NAME=x
+REFUSED ValidationError 1 validation error for Settings   Value error, ENV must be 'prod' when running inside AWS Lambda [type=value_error, input_value={'env': 'local', 'log_lev...bda_function_n
+--- ENV=prod AWS_LAMBDA_FUNCTION_NAME=x AUTH_TEST_MODE=true
+REFUSED ValidationError 1 validation error for Settings   Value error, AUTH_TEST_MODE=true is only allowed when ENV=test [type=value_error, input_value={'env': 'prod', 'log_leve...bda_function_n
+--- ENV=prod AWS_LAMBDA_FUNCTION_NAME=x
+ACCEPTED
+--- ENV=test AUTH_TEST_MODE=true
+ACCEPTED

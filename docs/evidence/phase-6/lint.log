@@ -1,0 +1,14 @@
+cd backend && uv run --no-sync ruff check .
+All checks passed!
+cd backend && uv run --no-sync ruff format --check .
+167 files already formatted
+cd frontend && npm run lint
+
+> trail-frontend@0.0.0 lint
+> eslint . --max-warnings=0
+
+cd frontend && npm run typecheck
+
+> trail-frontend@0.0.0 typecheck
+> tsc -b
+

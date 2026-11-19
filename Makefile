@@ -23,7 +23,7 @@ FRONTEND := frontend
 PY_RUN   := PYTHONPATH=src uv run --no-sync
 
 .PHONY: help setup dev db-up db-down test test-backend test-web e2e lint format \
-        migrate migration eval seed lambda-bundle lock lock-check
+        migrate migration eval seed lambda-bundle lock lock-check lambda-smoke
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -92,6 +92,10 @@ seed: ## Load evals/fixtures as a demo user's sources (local only)
 lambda-bundle: ## Build the Lambda package into .build/lambda, smoke-import the handlers, print size (< 200 MB)
 	scripts/build_lambda_bundle.sh .build/lambda
 	@scripts/smoke_bundle_imports.sh .build/lambda
+
+lambda-smoke: lambda-bundle ## Run the migrate handler from the bundle twice against throwaway pgvector (public, then extensions schema)
+	scripts/smoke_migrate.sh .build/lambda public
+	scripts/smoke_migrate.sh .build/lambda extensions
 
 lock: ## Regenerate backend/requirements.lock (Lambda dependency pins) from uv.lock
 	cd $(BACKEND) && uv export --no-dev --no-hashes --no-emit-project --no-annotate --no-header --format requirements-txt -o requirements.lock
