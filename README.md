@@ -14,4 +14,4 @@ make setup             # install backend + frontend deps, start Docker Postgres 
 make dev               # API on :8000, local worker, web app on :5173
 ```
 
-Other commands: `make test`, `make lint`, `make e2e` (see `CLAUDE.md` §6 for the full list).
+Other commands: `make test`, `make lint`, `make e2e` (run `make help`, or see `CLAUDE.md` §6, for the full list).

@@ -1,0 +1,3 @@
+api: cd backend && PYTHONPATH=src uv run --no-sync uvicorn trail.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir src
+worker: cd backend && PYTHONPATH=src uv run --no-sync python -m trail.worker.local
+web: npm --prefix frontend start
