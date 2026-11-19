@@ -76,6 +76,13 @@ Phase 1 design defaults (orchestrator, logged for visibility):
 - `DELETE /me`: the DB delete commits first, then the Supabase Admin delete runs. If the Admin call fails, the API returns 502 `account_delete_incomplete`. A retry is idempotent, because JIT provisioning re-creates the row and the delete runs again.
 - `FakeLLMProvider`/`FakeEmbeddingProvider` are minimal test stubs in Phase 1. The real fakes come with Phases 2 and 3.
 
+Phase 1 code review: risks carried forward (not fixed in Phase 1):
+- **Export size vs. Lambda (Phase 6 risk).** `GET /me/export` streams locally. Behind API Gateway and Mangum the response is buffered and capped at 6 MB, so a large account's export will fail in prod. Options for Phase 6: drop `chunks.text` from the export (it can be rebuilt from `raw_text` plus offsets), cap it at 413 with a clear message, or make it an S3 job (needs James's approval).
+- **Supabase JWT signing keys.** The API accepts only asymmetric JWKS (RS256/ES256). If a project still uses the legacy HS256 secret, every login gets a 401 from the API. trail-dev and trail-prod must use the new JWT signing keys (Auth → JWT Keys).
+- **Anonymous sign-ins** are rejected by the API (`is_anonymous`) and should stay disabled in the Supabase dashboard.
+- **Orphaned `llm_calls` after DELETE /me.** From Phase 2, a worker job that finishes after a deletion could log `llm_calls` for a deleted user. Workers should check that the user exists (or the tombstone) before logging.
+- **Missing FK indexes** on `cards.source_id` and `concept_mentions.chunk_id`. Add them in the Phase 2 migration, when source delete lands.
+
 Earlier, resolved 2026-11-19 by James (Phase 0):
 - `tsc -b` (every tsconfig has `noEmit`) satisfies the `tsc --noEmit` wording in CLAUDE.md §6 / BUILD_PLAN; `make lint` and CI run `npm run typecheck`.
 - API security headers (SECURITY §5: HSTS, nosniff, Referrer-Policy, X-Frame-Options) are added in **Phase 9A**.
