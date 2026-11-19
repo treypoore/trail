@@ -1,4 +1,4 @@
-import { Ellipsis, Route } from 'lucide-react'
+import { Ellipsis, LogOut, Route } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 
@@ -11,6 +11,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet'
+import { useAuth } from '@/features/auth/auth-context'
+import { useSignOut } from '@/features/auth/useSignOut'
 import { cn } from '@/lib/utils'
 
 const MOBILE_PRIMARY = NAV_ITEMS.filter((item) => item.primaryOnMobile)
@@ -27,6 +29,41 @@ function Brand() {
       </span>
       Trail
     </Link>
+  )
+}
+
+function SignOutButton({ className }: { className?: string }) {
+  const signOut = useSignOut()
+  const [pending, setPending] = useState(false)
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={() => {
+        setPending(true)
+        void signOut().finally(() => setPending(false))
+      }}
+      className={cn(
+        'flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors',
+        'hover:bg-sidebar-accent/60 hover:text-foreground disabled:opacity-60',
+        'focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+        className,
+      )}
+    >
+      <LogOut className="size-4" aria-hidden="true" />
+      {pending ? 'Signing out…' : 'Sign out'}
+    </button>
+  )
+}
+
+function SignedInAs() {
+  const { session } = useAuth()
+  const email = session?.user.email
+  if (!email) return null
+  return (
+    <p className="truncate px-3 pt-1 pb-2 text-xs text-muted-foreground" title={email}>
+      Signed in as <span className="font-medium text-foreground">{email}</span>
+    </p>
   )
 }
 
@@ -112,6 +149,10 @@ function MobileTabBar() {
                     <SidebarLink item={item} />
                   </li>
                 ))}
+                <li className="mt-2 border-t pt-2">
+                  <SignedInAs />
+                  <SignOutButton />
+                </li>
               </ul>
             </SheetContent>
           </Sheet>
@@ -150,6 +191,12 @@ export function AppShell() {
                 <SidebarLink item={item} />
               </li>
             ))}
+            <li>
+              <SignOutButton />
+            </li>
+            <li>
+              <SignedInAs />
+            </li>
           </ul>
         </nav>
       </aside>

@@ -13,6 +13,6 @@ export const healthKeys = {
 export function useHealth() {
   return useQuery({
     queryKey: healthKeys.all,
-    queryFn: ({ signal }) => apiFetch<HealthResponse>('/healthz', { signal }),
+    queryFn: ({ signal }) => apiFetch<HealthResponse>('/healthz', { signal, auth: false }),
   })
 }

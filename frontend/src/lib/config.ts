@@ -14,3 +14,8 @@ export function resolveApiBaseUrl(raw: string | undefined): string {
 export const config = {
   apiBaseUrl: resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL),
 } as const
+
+/** Google sign-in needs Google Cloud console setup, so it is off unless explicitly enabled (D5). */
+export function isGoogleEnabled(): boolean {
+  return import.meta.env.VITE_ENABLE_GOOGLE === 'true'
+}

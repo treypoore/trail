@@ -6,10 +6,12 @@ import { jsonResponse, mockFetch, renderApp } from './test-utils'
 
 describe('Today page API status', () => {
   it('shows a loading state, then "API: ok"', async () => {
-    mockFetch().mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
+    let resolveHealth: (r: Response) => void = () => {}
+    mockFetch().mockReturnValueOnce(new Promise((resolve) => (resolveHealth = resolve)))
     renderApp('/')
 
-    expect(screen.getByText('Checking API…')).toBeInTheDocument()
+    expect(await screen.findByText('Checking API…')).toBeInTheDocument()
+    resolveHealth(jsonResponse({ status: 'ok' }))
     expect(await screen.findByText('API: ok')).toBeInTheDocument()
   })
 
@@ -27,6 +29,8 @@ describe('Today page API status', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('API: ok')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(2)
+    // Health is public: no bearer token is sent.
+    expect(new Headers(fetchMock.mock.calls[0]![1]?.headers).has('Authorization')).toBe(false)
   })
 
   it('shows the error state, without the server message, when the API returns an error envelope', async () => {
@@ -44,7 +48,7 @@ describe('Today page API status', () => {
   it('offers a next action in the empty state', async () => {
     mockFetch().mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
     renderApp('/')
-    expect(screen.getByRole('link', { name: 'Add your first source' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Add your first source' })).toHaveAttribute(
       'href',
       '/library',
     )

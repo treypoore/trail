@@ -2,6 +2,8 @@ import { createBrowserRouter, type RouteObject } from 'react-router'
 
 import { AppShell } from '@/components/AppShell'
 import { NotFoundPage } from '@/components/NotFoundPage'
+import { LoginPage } from '@/features/auth/LoginPage'
+import { RequireAuth } from '@/features/auth/RequireAuth'
 import { LibraryPage } from '@/features/library/LibraryPage'
 import { MapPage } from '@/features/map/MapPage'
 import { ReportsPage } from '@/features/reports/ReportsPage'
@@ -10,10 +12,15 @@ import { SettingsPage } from '@/features/settings/SettingsPage'
 import { TodayPage } from '@/features/today/TodayPage'
 import { TutorPage } from '@/features/tutor/TutorPage'
 
-// Phase 1 adds /login and wraps the shell in <RequireAuth> (ARCHITECTURE §8).
+// Everything except /login sits behind <RequireAuth> (ARCHITECTURE §8).
 export const routes: RouteObject[] = [
+  { path: 'login', element: <LoginPage /> },
   {
-    element: <AppShell />,
+    element: (
+      <RequireAuth>
+        <AppShell />
+      </RequireAuth>
+    ),
     children: [
       { index: true, element: <TodayPage /> },
       { path: 'library', element: <LibraryPage /> },
