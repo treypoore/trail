@@ -6,7 +6,7 @@ export function makeConcept(overrides: Partial<ConceptSummary> = {}): ConceptSum
     name: 'Spaced repetition',
     definition: 'Reviewing material at increasing intervals.',
     importance: 5,
-    mastery: null,
+    mastery: 'not_started',
     source_count: 1,
     mention_count: 2,
     user_edited: false,
@@ -32,7 +32,7 @@ export function makeConceptDetail(overrides: Partial<ConceptDetail> = {}): Conce
     ],
     related: [],
     cards: [],
-    status: 'ready',
+    status: 'active',
     ...overrides,
   }
 }

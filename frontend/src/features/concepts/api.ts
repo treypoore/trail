@@ -9,14 +9,20 @@ import {
 import { sourceKeys } from '@/features/sources/api'
 import { apiFetch, ApiError } from '@/lib/api'
 
-import type { ConceptDetail, ConceptList, ConceptPatch } from './types'
+import type { components } from '@/api/schema'
 
-export type { ConceptDetail, ConceptList, ConceptPatch, ConceptSummary } from './types'
+/** API shapes, generated from the FastAPI OpenAPI schema (`npm run gen:api`). */
+export type ConceptSummary = components['schemas']['ConceptSummary']
+export type ConceptDetail = components['schemas']['ConceptDetail']
+export type ConceptList = components['schemas']['ConceptList']
+export type ConceptPatch = components['schemas']['ConceptPatch']
+export type ConceptMention = components['schemas']['MentionOut']
+export type Mastery = ConceptSummary['mastery']
 
 export interface ConceptFilters {
   source_id?: string
   q?: string
-  sort?: 'importance' | 'recent'
+  sort?: 'importance' | 'mastery' | 'recent'
   limit?: number
 }
 

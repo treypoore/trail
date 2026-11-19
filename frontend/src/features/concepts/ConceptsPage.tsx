@@ -11,14 +11,21 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useDebouncedValue } from '@/features/sources/useDebouncedValue'
 
-import { useConceptsInfinite } from './api'
+import { useConceptsInfinite, type Mastery } from './api'
 import { ConceptChip } from './ConceptChips'
 import { ConceptDrawer } from './ConceptDrawer'
 import { useConceptParam } from './param'
 
+const MASTERY_LABELS: Record<Mastery, string> = {
+  not_started: 'Not started',
+  learning: 'Learning',
+  reviewing: 'Reviewing',
+  mastered: 'Mastered',
+}
+
 export function ConceptsPage() {
   const [search, setSearch] = useState('')
-  const [sort, setSort] = useState<'importance' | 'recent'>('importance')
+  const [sort, setSort] = useState<'importance' | 'mastery' | 'recent'>('importance')
   const q = useDebouncedValue(search.trim(), 300)
   const concepts = useConceptsInfinite({ sort, ...(q ? { q } : {}) })
   const { open } = useConceptParam()
@@ -77,6 +84,7 @@ export function ConceptsPage() {
               <p className="line-clamp-2 text-sm text-muted-foreground">{c.definition}</p>
               <p className="text-xs text-muted-foreground">
                 {c.source_count} {c.source_count === 1 ? 'source' : 'sources'}
+                {c.mastery !== 'not_started' ? ` · ${MASTERY_LABELS[c.mastery]}` : ''}
               </p>
             </li>
           ))}
@@ -126,10 +134,11 @@ export function ConceptsPage() {
           <NativeSelect
             id={sortId}
             value={sort}
-            onChange={(e) => setSort(e.target.value as 'importance' | 'recent')}
+            onChange={(e) => setSort(e.target.value as 'importance' | 'mastery' | 'recent')}
             className="h-11 sm:h-9"
           >
             <NativeSelectOption value="importance">Importance</NativeSelectOption>
+            <NativeSelectOption value="mastery">Mastery</NativeSelectOption>
             <NativeSelectOption value="recent">Recently added</NativeSelectOption>
           </NativeSelect>
         </div>

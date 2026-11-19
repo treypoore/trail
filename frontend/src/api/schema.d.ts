@@ -128,6 +128,59 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/concepts': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Concepts */
+    get: operations['list_concepts_api_v1_concepts_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/concepts/{concept_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Concept */
+    get: operations['get_concept_api_v1_concepts__concept_id__get']
+    put?: never
+    post?: never
+    /** Delete Concept */
+    delete: operations['delete_concept_api_v1_concepts__concept_id__delete']
+    options?: never
+    head?: never
+    /** Patch Concept */
+    patch: operations['patch_concept_api_v1_concepts__concept_id__patch']
+    trace?: never
+  }
+  '/api/v1/concepts/{concept_id}/merge': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Merge Concept */
+    post: operations['merge_concept_api_v1_concepts__concept_id__merge_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
@@ -155,6 +208,87 @@ export interface components {
       /** End Char */
       end_char: number
     }
+    /** ConceptDetail */
+    ConceptDetail: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Name */
+      name: string
+      /** Definition */
+      definition: string
+      /** Importance */
+      importance: number
+      /**
+       * Mastery
+       * @default not_started
+       * @enum {string}
+       */
+      mastery: 'not_started' | 'learning' | 'reviewing' | 'mastered'
+      /** Source Count */
+      source_count: number
+      /** Mention Count */
+      mention_count: number
+      /** User Edited */
+      user_edited: boolean
+      definition_chunk: components['schemas']['DefinitionChunk'] | null
+      /** Mentions */
+      mentions: components['schemas']['MentionOut'][]
+      /** Related */
+      related?: components['schemas']['ConceptSummary'][]
+      /** Cards */
+      cards?: {
+        [key: string]: unknown
+      }[]
+      status: components['schemas']['ConceptStatus']
+    }
+    /** ConceptList */
+    ConceptList: {
+      /** Items */
+      items: components['schemas']['ConceptSummary'][]
+      /** Next Cursor */
+      next_cursor: string | null
+    }
+    /** ConceptPatch */
+    ConceptPatch: {
+      /** Name */
+      name?: string | null
+      /** Definition */
+      definition?: string | null
+    }
+    /**
+     * ConceptStatus
+     * @enum {string}
+     */
+    ConceptStatus: 'active' | 'merged' | 'deleted'
+    /** ConceptSummary */
+    ConceptSummary: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Name */
+      name: string
+      /** Definition */
+      definition: string
+      /** Importance */
+      importance: number
+      /**
+       * Mastery
+       * @default not_started
+       * @enum {string}
+       */
+      mastery: 'not_started' | 'learning' | 'reviewing' | 'mastered'
+      /** Source Count */
+      source_count: number
+      /** Mention Count */
+      mention_count: number
+      /** User Edited */
+      user_edited: boolean
+    }
     /** CreateSourceResponse */
     CreateSourceResponse: {
       source: components['schemas']['SourceOut']
@@ -168,6 +302,21 @@ export interface components {
        * @default false
        */
       duplicate: boolean
+    }
+    /** DefinitionChunk */
+    DefinitionChunk: {
+      /**
+       * Source Id
+       * Format: uuid
+       */
+      source_id: string
+      /** Source Title */
+      source_title: string | null
+      /**
+       * Chunk Id
+       * Format: uuid
+       */
+      chunk_id: string
     }
     /** DeleteAccountRequest */
     DeleteAccountRequest: {
@@ -229,6 +378,31 @@ export interface components {
       daily_new_card_limit?: number | null
       /** Desired Retention */
       desired_retention?: number | null
+    }
+    /** MentionOut */
+    MentionOut: {
+      /**
+       * Source Id
+       * Format: uuid
+       */
+      source_id: string
+      /** Source Title */
+      source_title: string | null
+      /**
+       * Chunk Id
+       * Format: uuid
+       */
+      chunk_id: string
+      /** Evidence Quote */
+      evidence_quote: string
+    }
+    /** MergeRequest */
+    MergeRequest: {
+      /**
+       * Into Id
+       * Format: uuid
+       */
+      into_id: string
     }
     /** RetrySourceResponse */
     RetrySourceResponse: {
@@ -913,6 +1087,261 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ChunkOut']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  list_concepts_api_v1_concepts_get: {
+    parameters: {
+      query?: {
+        source_id?: string | null
+        q?: string | null
+        sort?: 'importance' | 'mastery' | 'recent'
+        limit?: number
+        cursor?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ConceptList']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  get_concept_api_v1_concepts__concept_id__get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        concept_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ConceptDetail']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  delete_concept_api_v1_concepts__concept_id__delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        concept_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  patch_concept_api_v1_concepts__concept_id__patch: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        concept_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConceptPatch']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ConceptDetail']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+    }
+  }
+  merge_concept_api_v1_concepts__concept_id__merge_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        concept_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MergeRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ConceptDetail']
         }
       }
       /** @description Unauthorized */

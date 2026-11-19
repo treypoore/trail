@@ -40,13 +40,13 @@ import {
   useMergeConcept,
   useUpdateConcept,
   type ConceptDetail,
+  type ConceptMention,
 } from './api'
-import type { ConceptMention } from './types'
 import { importanceLabel, useConceptParam } from './param'
 import { splitAtQuote } from './highlight'
 
-export const MAX_NAME_CHARS = 120
-export const MAX_DEFINITION_CHARS = 1000
+export const MAX_NAME_CHARS = 200
+export const MAX_DEFINITION_CHARS = 2000
 
 /** Mount once per page that can show concepts; it opens whenever `?concept=<id>` is present. */
 export function ConceptDrawer() {
