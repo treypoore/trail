@@ -65,3 +65,42 @@ Use the same structure every time:
   - **DB URLs** use `Field(repr=False)` rather than SecretStr.
   - **API security headers** are deferred to 9A (James).
 - User feedback (James / testers): approved both proposed defaults (`tsc -b`; security headers in 9A).
+
+## Phase 1: Data model, auth and account  (2026-11-19)
+- Agent wall-clock: 0:36 (00:57 → 01:33 EST)  |  James's hands-on time: ~10 min before the phase (trail-dev project, Auth URLs, test user) + the G1.3 login check (pending)
+- Prompts that drove the work:
+  1. "/build-phase 1" → the orchestrator ran Plan → backend and frontend builders in parallel (disjoint directories; only the orchestrator commits) → test-engineer → code-reviewer → fixes → verifier.
+  2. Mid-phase, James switched to **deadline mode** ("5.3, 5.4 and 6.2 are all due today… run order 1 → 6 → 9A, defer 7/8/9/10…"). The orchestrator updated BUILD_PLAN and PROGRESS and kept the in-flight work going without restarting it.
+  3. The Plan prompt asked for **repo-state pitfalls**, not only tasks. It caught the llm_calls table with no FK (a delete gap), a downgrade that would drop alembic_version, the asyncio fixture loop scope, and `make e2e` reusing a non-test-mode API.
+  4. The Phase 2 Plan ran while the Phase 1 verifier was working, so Phase 2 can start with no planning gap.
+- Subagents used:
+  - **Plan:** the Phase 1 work plan, then the Phase 2 plan.
+  - **backend-engineer:** models, migrations, auth, repositories, /me, the test harness (T1–T6), then review fixes W1–W3.
+  - **frontend-engineer:** login, RequireAuth, api.ts refresh and Settings (T7), then the W4 delete-dialog fix.
+  - **test-engineer:** the generated-types swap and the Playwright auth E2E on an isolated test-mode stack (T8).
+  - **code-reviewer:** APPROVE, 0 Critical, 7 Warnings.
+  - **verifier:** PASS.
+- What broke and how it was fixed:
+  - The isolation meta-test was vacuous: FastAPI wraps included routers, so walking `app.routes` found no API routes. Route discovery now uses `app.openapi()["paths"]` (0111d4f).
+  - The shadcn CLI wrote `import { cn } from "cn"` and installed an npm package named `cn`. The package was removed and the imports fixed to `@/lib/utils` (2f21930).
+  - Review W1: a missing service-role key still hard-deleted the data, then returned 502. The admin key is now checked before any write, and it returns 503 (9a2e605).
+  - Review W2: a still-valid token could re-create a deleted user's row through JIT provisioning. Fixed with an id-only `app.deleted_users` tombstone (9a2e605).
+  - Review W3: anonymous Supabase tokens were accepted. They and tokens with an empty email are now rejected (9a2e605).
+  - The first JWKS stale-key change had a race: a concurrent cold start returned 503. A new test caught it, and the decisions moved inside the lock (9a2e605).
+  - Review W4: the delete dialog said "not deleted" on a partial delete (502). It now branches on the error code and offers Retry (4ceeb4d).
+  - Review W5–W6: hand-written API types, and the Playwright suite broken by RequireAuth. Fixed with generated types and the auth E2E (0ad5268).
+- Verification evidence:
+  - **AC1.1:** migrate on an empty DB gives 16 + 2 tables with RLS, a clean downgrade base/upgrade head, and `alembic check` reports no diff.
+  - **AC1.2:** no token, tampered, bad-signature, expired and wrong-issuer tokens all get 401; a valid token gets 200 and the user row is created.
+  - **AC1.3:** isolation and RLS tests give 12 passed, 2 expected skips, plus a manual non-owner-role check.
+  - **AC1.4:** `make e2e` 22 passed at 1280 and 390.
+  - **AC1.5:** the export has all sections; DELETE returns 204, user A's rows are 0 in all 16 tables, and user B is untouched.
+  - Screenshots are in docs/evidence/phase-1/.
+- Eval results: n/a (no AI behavior).
+- Scope cuts / deviations:
+  - trail-dev is in West US.
+  - The test JWT key is a shared git-ignored file.
+  - DELETE /me runs the DB delete first, with the tombstone, then the Admin call: 502 on Admin failure, 503 when the key is missing.
+  - The export's 6 MB Lambda limit is a Phase 6 risk.
+  - E2E is not in CI yet; that's planned for 9A.
+  - The AWS_LAMBDA_FUNCTION_NAME guard was skipped (it would need a new env var).

@@ -4,8 +4,8 @@ The agents update this file at the end of every phase and whenever they get bloc
 
 ## Current status
 - **Mode:** DEADLINE MODE (James, 2026-11-19). 5.3, 5.4 and 6.2 are due 2026-11-19 22:00. Run order: 1 → 2 → 3 → 4 → 5 → 6 → 9A. Phases 7, 8, 9 and 10 are deferred to v1.1.
-- **Current phase:** Phase 1 (data model, auth and account) in progress; the frontend auth commit has landed (2f21930)
-- **Last verified:** Phase 0 on 2026-11-19 (verifier: AC0.1–AC0.5 PASS at a7492ee)
+- **Current phase:** Phase 1 ✅ verified (AC1.4's manual login is pending as James's G1.3). Next: Phase 2 (sources and the ingestion pipeline)
+- **Last verified:** Phase 1 on 2026-11-19 (verifier: AC1.1, 1.2, 1.3, 1.5 PASS and AC1.4 Playwright PASS at 4ceeb4d; the G1.3 manual login is pending)
 - **Live URLs:** web: n/a · API: n/a
 - **Release:** R1 ☐ local · ☐ deployed  |  R2 ☐ local · ☐ deployed
 
@@ -13,7 +13,7 @@ The agents update this file at the end of every phase and whenever they get bloc
 | Phase | Status | Verified on | Commit/tag | Notes |
 |---|---|---|---|---|
 | 0 Foundation | ✅ | 2026-11-19 | `phase-0` | 48 backend + 22 frontend tests, 10 E2E; Tailwind v4 (no tailwind.config.ts); `tsc -b` type-check |
-| 1 Data + auth | ☐ | | | |
+| 1 Data + auth | ✅ (G1.3 manual login pending) | 2026-11-19 | `phase-1` | 197 backend + 64 frontend tests, 22 E2E (2 viewports); migrations 0001–0002; RLS on all 18 app relations |
 | 2 Ingestion | ☐ | | | |
 | 3 Concepts | ☐ | | | |
 | 4 Review (FSRS) | ☐ | | | |
