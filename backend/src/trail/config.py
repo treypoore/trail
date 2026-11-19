@@ -1,0 +1,99 @@
+"""Application settings.
+
+Every non-``VITE_`` variable in the repo-root ``.env.example`` is declared here with the same
+default, so a clean clone with no ``.env`` still boots (Phase 0, AC0.5). Values are read from
+the process environment first, then from the repo-root ``.env`` (resolved from this file's
+location, so the working directory does not matter).
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal, Self
+
+from pydantic import SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend/src/trail/config.py -> parents[3] is the repo root.
+REPO_ROOT = Path(__file__).resolve().parents[3]
+ENV_FILE = REPO_ROOT / ".env"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=ENV_FILE,
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    # --- Runtime ---
+    env: Literal["local", "test", "prod"] = "local"
+    log_level: str = "INFO"
+    # Comma-separated; kept as a plain str so pydantic-settings does not try to JSON-decode it.
+    cors_origins: str = "http://localhost:5173"
+
+    # --- Database ---
+    database_url: str = "postgresql+asyncpg://trail:trail@localhost:54329/trail"
+    database_url_worker: str = "postgresql+asyncpg://trail:trail@localhost:54329/trail"
+    test_database_url: str = "postgresql+asyncpg://trail:trail@localhost:54329/trail_test"
+
+    # --- Supabase (Auth) ---
+    supabase_url: str = "https://YOUR-PROJECT-REF.supabase.co"
+    supabase_anon_key: str = ""
+    supabase_service_role_key: SecretStr = SecretStr("")
+    auth_test_mode: bool = False
+
+    # --- AI providers ---
+    anthropic_api_key: SecretStr = SecretStr("")
+    openai_api_key: SecretStr = SecretStr("")
+    llm_model_smart: str = "claude-sonnet-5-5"
+    llm_model_fast: str = "claude-haiku-5-5"
+    embedding_model: str = "text-embedding-3-small"
+    embedding_dim: int = 1536
+    ai_fake: bool = False
+
+    # --- AI behavior knobs (AI_SPEC) ---
+    canon_merge: float = 0.90
+    canon_adjudicate: float = 0.80
+    tutor_min_sim: float = 0.30
+    goal_sim: float = 0.35
+
+    # --- Limits & budget (AI_SPEC §10) ---
+    limit_sources_day: int = 20
+    limit_tutor_day: int = 60
+    llm_daily_budget_usd: float = 5
+
+    # --- Queue / ingestion ---
+    queue_backend: Literal["postgres", "sqs"] = "postgres"
+    sqs_queue_url: str = ""
+    enable_yt_fetch: bool = True
+
+    # --- AWS (prod only) ---
+    aws_region: str = "us-east-2"
+    aws_secret_id: str = ""
+    db_nullpool: bool = False
+    weekly_reports_enabled: bool = False
+
+    @model_validator(mode="after")
+    def _auth_test_mode_only_in_test(self) -> Self:
+        if self.auth_test_mode and self.env != "test":
+            raise ValueError("AUTH_TEST_MODE=true is only allowed when ENV=test")
+        return self
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        """Parsed CORS origins; a "*" entry is dropped (credentialed CORS must be explicit)."""
+        origins = [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
+        return [o for o in origins if o != "*"]
+
+    @property
+    def worker_database_url(self) -> str:
+        """The worker's DB URL, falling back to DATABASE_URL when DATABASE_URL_WORKER is unset."""
+        return self.database_url_worker or self.database_url
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

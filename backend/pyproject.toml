@@ -1,0 +1,64 @@
+[project]
+name = "trail"
+version = "0.1.0"
+description = "Trail backend: FastAPI API, worker and AI pipeline"
+readme = "README.md"
+authors = [
+    { name = "James (Trey) Poore", email = "265278474+treypoore@users.noreply.github.com" }
+]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic==1.20.1",
+    "anthropic==2.10.0",
+    "asyncpg==0.32.0",
+    "boto3==1.44.6",
+    "fastapi==0.165.0",
+    "fsrs==6.3.3",
+    "httpx==0.28.1",
+    "mangum==0.22.0",
+    "openai==3.55.1",
+    "pgvector==0.5.1",
+    "pydantic==2.14.3",
+    "pydantic-settings==2.16.3",
+    "pyjwt[crypto]==2.15.1",
+    "slowapi==0.1.10",
+    "sqlalchemy[asyncio]==2.1.9",
+    "structlog==26.1.0",
+    "tiktoken==0.14.0",
+    "trafilatura==2.3.1",
+    "uvicorn[standard]==0.54.0",
+    "youtube-transcript-api==1.2.5",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "freezegun==1.5.5",
+    "honcho==2.0.0",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "pytest-cov==7.1.0",
+    "respx==0.23.1",
+    "ruff==0.17.5",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "ASYNC", "RUF", "C4", "PT"]
+ignore = ["B008"]  # FastAPI Depends() in argument defaults is idiomatic
+
+[tool.ruff.lint.isort]
+known-first-party = ["trail"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "-ra"
