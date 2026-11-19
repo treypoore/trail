@@ -195,8 +195,34 @@ def test_max_tokens_drops_trailing_uncited_fragment() -> None:
     raw.stop_reason = "max_tokens"
     out = validate_citations(raw, [a], USER)
     assert out.text == "Cats sleep a lot."
+    # BUG-028: a dangling uncited fragment is trimmed even when the model ended normally.
     raw.stop_reason = "end_turn"
-    assert validate_citations(raw, [a], USER).text.endswith("they also")
+    assert validate_citations(raw, [a], USER).text == "Cats sleep a lot."
+
+
+def test_lead_in_left_by_a_dropped_failed_block_is_trimmed() -> None:
+    """BUG-028: "It works by" + [block whose citations all fail] must not end the answer."""
+    a = _item(TEXT_A, 1)
+    raw = _raw(
+        RawTextBlock("Cats sleep a lot.", [_cite(a, 0, "Cats sleep a lot.")]),
+        RawTextBlock(" They nap because", []),
+        RawTextBlock(" of a forged reason.", [RawCitation(0, f"chunk:{uuid.uuid4()}", TEXT_A)]),
+    )
+    out = validate_citations(raw, [a], USER)
+    assert out.text == "Cats sleep a lot."
+    assert out.grounded
+
+
+def test_finished_uncited_sentence_and_cited_fragment_are_kept() -> None:
+    a = _item(TEXT_A, 1)
+    raw = _raw(
+        RawTextBlock("Cats sleep a lot.", [_cite(a, 0, "Cats sleep a lot.")]),
+        RawTextBlock(" That is all.", []),
+    )
+    assert validate_citations(raw, [a], USER).text == "Cats sleep a lot. That is all."
+    # Cited text is never trimmed, even without final punctuation.
+    cited_only = _raw(RawTextBlock("Cats nap in sunny spots", [_cite(a, 0, "They nap in")]))
+    assert validate_citations(cited_only, [a], USER).text == "Cats nap in sunny spots"
 
 
 def test_chunk_without_a_recorded_owner_is_rejected() -> None:

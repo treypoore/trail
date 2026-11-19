@@ -2,6 +2,7 @@ import { createBrowserRouter, type RouteObject } from 'react-router'
 
 import { AppShell } from '@/components/AppShell'
 import { NotFoundPage } from '@/components/NotFoundPage'
+import { RouteErrorPage } from '@/components/RouteErrorPage'
 import { AuthCallbackPage } from '@/features/auth/AuthCallbackPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
@@ -18,27 +19,34 @@ import { TutorPage } from '@/features/tutor/TutorPage'
 
 // Everything except /login and /auth/callback sits behind <RequireAuth> (ARCHITECTURE §8).
 export const routes: RouteObject[] = [
-  { path: 'login', element: <LoginPage /> },
+  { path: 'login', element: <LoginPage />, errorElement: <RouteErrorPage /> },
   // Public: magic-link / OAuth redirects land here (must be in Supabase's Redirect URLs).
-  { path: 'auth/callback', element: <AuthCallbackPage /> },
+  { path: 'auth/callback', element: <AuthCallbackPage />, errorElement: <RouteErrorPage /> },
   {
     element: (
       <RequireAuth>
         <AppShell />
       </RequireAuth>
     ),
+    errorElement: <RouteErrorPage />,
     children: [
-      { index: true, element: <TodayPage /> },
-      { path: 'library', element: <LibraryPage /> },
-      { path: 'library/:id', element: <SourceDetailPage /> },
-      { path: 'concepts', element: <ConceptsPage /> },
-      { path: 'review', element: <ReviewPage /> },
-      { path: 'tutor', element: <TutorPage /> },
-      { path: 'tutor/:threadId', element: <ThreadPage /> },
-      { path: 'map', element: <MapPage /> },
-      { path: 'reports', element: <ReportsPage /> },
-      { path: 'settings', element: <SettingsPage /> },
-      { path: '*', element: <NotFoundPage /> },
+      {
+        // Pathless wrapper: an error inside a screen keeps the nav (AppShell) on screen.
+        errorElement: <RouteErrorPage />,
+        children: [
+          { index: true, element: <TodayPage /> },
+          { path: 'library', element: <LibraryPage /> },
+          { path: 'library/:id', element: <SourceDetailPage /> },
+          { path: 'concepts', element: <ConceptsPage /> },
+          { path: 'review', element: <ReviewPage /> },
+          { path: 'tutor', element: <TutorPage /> },
+          { path: 'tutor/:threadId', element: <ThreadPage /> },
+          { path: 'map', element: <MapPage /> },
+          { path: 'reports', element: <ReportsPage /> },
+          { path: 'settings', element: <SettingsPage /> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
     ],
   },
 ]

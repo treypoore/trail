@@ -24,7 +24,12 @@ describe('Source detail concepts section', () => {
     const user = userEvent.setup()
     const { router } = renderApp('/library/src-1')
 
-    const chip = await screen.findByRole('button', { name: /Spaced repetition.*Core \(5 of 5\)/ })
+    // BUG-030: first (cold) test in the file; 1 s default timed out under heavy machine load.
+    const chip = await screen.findByRole(
+      'button',
+      { name: /Spaced repetition.*Core \(5 of 5\)/ },
+      { timeout: 5000 },
+    )
     expect(screen.getByRole('button', { name: /Forgetting curve/ })).toBeInTheDocument()
     await user.click(chip)
 

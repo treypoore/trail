@@ -395,6 +395,15 @@ def _resolve_citation(
     return item
 
 
+_SENTENCE_END = (".", "!", "?", ":", ";", ")", '"', "”", "'", "’")
+
+
+def _ends_sentence(text: str) -> bool:
+    """True when the text is blank or ends like a finished sentence (or list/quote)."""
+    stripped = text.rstrip()
+    return not stripped or stripped.endswith(_SENTENCE_END)
+
+
 def validate_citations(
     raw: GroundedRaw, retrieved: list[Retrieved], user_id: uuid.UUID
 ) -> TutorAnswer:
@@ -458,6 +467,13 @@ def validate_citations(
             failed_only.discard(len(segments))
     # A segment whose citations all failed is unverified text: drop it from the displayed answer.
     segments = [seg for i, seg in enumerate(segments) if i not in failed_only]
+    # BUG-028: dropping a failed block (or a cut-off reply) can leave an uncited lead-in such as
+    # "It works by" at the end. Trim trailing uncited text that doesn't finish a sentence; cited
+    # text is never trimmed, and at least one segment always remains.
+    while (
+        len(segments) > 1 and not segments[-1].citations and not _ends_sentence(segments[-1].text)
+    ):
+        segments.pop()
 
     total = sum(len(seg.text.strip()) for seg in segments)
     uncited = sum(len(seg.text.strip()) for seg in segments if not seg.citations)
