@@ -29,6 +29,18 @@ describe('Today page API status', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  it('shows the error state, without the server message, when the API returns an error envelope', async () => {
+    mockFetch().mockResolvedValueOnce(
+      jsonResponse({ error: { code: 'internal_error', message: 'db pool exhausted' } }, 503),
+    )
+    renderApp('/')
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('API: unreachable')
+    expect(alert).not.toHaveTextContent('db pool exhausted')
+    expect(screen.queryByText('API: ok')).not.toBeInTheDocument()
+  })
+
   it('offers a next action in the empty state', async () => {
     mockFetch().mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
     renderApp('/')
