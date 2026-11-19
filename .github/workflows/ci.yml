@@ -65,6 +65,11 @@ jobs:
       - name: Install dependencies (locked)
         run: uv sync --locked
 
+      - name: requirements.lock is up to date (Lambda pins)
+        run: |
+          uv export --frozen --no-dev --no-hashes --no-emit-project --no-annotate --no-header \
+            --format requirements-txt | diff -u requirements.lock -
+
       - name: ruff check
         run: uv run --no-sync ruff check .
 
@@ -101,6 +106,114 @@ jobs:
 
       - name: vitest
         run: npm test
+
+  lambda-bundle:
+    name: Infra (amplify tsc + offline synth + Lambda bundle < 200 MB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install infra dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck amplify/ (tsc --noEmit)
+        run: npx tsc --noEmit -p amplify
+
+      # Same script Amplify's build runs through CDK local bundling; fails if the unzipped
+      # bundle exceeds 200 MB. Synth needs no AWS credentials (fake account, plain CDK App).
+      - name: Offline CDK synth (builds the bundle)
+        run: npm run synth:offline
+
+      # Standalone build + import of all three handlers inside the Lambda Python 3.12 image.
+      - name: make lambda-bundle (size check + handler import smoke)
+        run: make lambda-bundle
+
+  e2e:
+    name: E2E (Playwright, test-mode stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          # Throwaway CI-only credentials (same as local docker-compose); not a secret.
+          POSTGRES_USER: trail
+          POSTGRES_PASSWORD: trail
+          POSTGRES_DB: trail
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U trail -d trail"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI: "true"
+      # The API started by Playwright (backend/scripts/e2e_api.py) refuses any non-"test" DB name.
+      TEST_DATABASE_URL: postgresql+asyncpg://trail:trail@localhost:54329/trail_test
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create trail_test database with pgvector
+        env:
+          PGPASSWORD: trail
+        run: |
+          psql -h localhost -p 54329 -U trail -d trail -v ON_ERROR_STOP=1 \
+            -c "CREATE EXTENSION IF NOT EXISTS vector;" \
+            -c "CREATE DATABASE trail_test OWNER trail;"
+          psql -h localhost -p 54329 -U trail -d trail_test -v ON_ERROR_STOP=1 \
+            -c "CREATE EXTENSION IF NOT EXISTS vector;"
+
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install backend dependencies (locked)
+        working-directory: backend
+        run: uv sync --locked
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      # Playwright's webServer starts the test-mode API (:8001, AI_FAKE) and Vite (:5174).
+      # `make e2e` would also `docker compose up` a database; CI already has the service above.
+      - name: Playwright
+        working-directory: frontend
+        run: npm run e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7
 
   security:
     name: Security (gitleaks + dependency audits)

@@ -8,7 +8,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 import uuid
-from collections.abc import AsyncIterator
 from decimal import Decimal
 from enum import Enum
 from typing import Any, Protocol
@@ -28,6 +27,12 @@ log = get_logger("trail.services.account")
 
 EXPORT_FORMAT = "trail-export"
 EXPORT_VERSION = 1
+# API Gateway HTTP API / Lambda responses top out near 6 MB; stay clear of it.
+EXPORT_MAX_BYTES = 5 * 1024 * 1024
+EXPORT_NOTES = (
+    "chunks.text is omitted to keep the export small: it equals "
+    "sources.raw_text[chunks.start_char:chunks.end_char]. Embeddings are not exported."
+)
 ADMIN_TIMEOUT_SECONDS = 10.0
 
 
@@ -89,21 +94,42 @@ def _dumps(value: Any) -> str:
     return json.dumps(value, default=_json_default, ensure_ascii=False, separators=(",", ":"))
 
 
-async def stream_export(
+async def build_export(
     session_factory: SessionFactory,
     user_id: uuid.UUID,
     *,
     now: dt.datetime | None = None,
-) -> AsyncIterator[bytes]:
-    """Stream the user's data as one JSON document.
+    max_bytes: int = EXPORT_MAX_BYTES,
+) -> bytes:
+    """The user's data as one JSON document, capped at ``max_bytes``.
 
-    Shape: ``{"format", "version", "exported_at", "user": {...}, "<table>": [...], ...}`` with a
-    key for every section even when empty. Opens its own session, because the response body is
-    produced after the request's dependencies have finished.
+    Shape: ``{"format", "version", "exported_at", "notes", "user": {...}, "<table>": [...], ...}``
+    with a key for every section even when empty. API Gateway + Lambda cannot return more than
+    about 6 MB, so the document is built in memory and rejected with 413 ``export_too_large``
+    as soon as it passes the cap, rather than failing halfway through a stream.
+    ``chunks.text`` is left out (it is ``sources.raw_text[start_char:end_char]``).
     """
     exported_at = (now or dt.datetime.now(dt.UTC)).isoformat()
-    header = {"format": EXPORT_FORMAT, "version": EXPORT_VERSION, "exported_at": exported_at}
-    yield _dumps(header)[:-1].encode()  # open the top-level object, keep it unclosed
+    header = {
+        "format": EXPORT_FORMAT,
+        "version": EXPORT_VERSION,
+        "exported_at": exported_at,
+        "notes": EXPORT_NOTES,
+    }
+    parts: list[str] = [_dumps(header)[:-1]]  # open the top-level object, keep it unclosed
+    size = len(parts[0].encode())
+
+    def add(piece: str) -> None:
+        nonlocal size
+        parts.append(piece)
+        size += len(piece.encode())
+        if size > max_bytes:
+            raise AppError(
+                "export_too_large",
+                "Your data is too large to export in one download. "
+                "Delete some sources or contact support for a full export.",
+                413,
+            )
 
     async with session_factory() as session:
         repo = UserRepository(session)
@@ -112,15 +138,16 @@ async def stream_export(
                 profile: dict[str, Any] | None = None
                 async for row in repo.export(user_id, section):
                     profile = row
-                yield f",{_dumps(section)}:{_dumps(profile)}".encode()
+                add(f",{_dumps(section)}:{_dumps(profile)}")
                 continue
-            yield f",{_dumps(section)}:[".encode()
+            add(f",{_dumps(section)}:[")
             first = True
             async for row in repo.export(user_id, section):
-                yield (("" if first else ",") + _dumps(row)).encode()
+                add(("" if first else ",") + _dumps(row))
                 first = False
-            yield b"]"
-    yield b"}"
+            add("]")
+    add("}")
+    return "".join(parts).encode()
 
 
 # ------------------------------------------------------------------------------------- delete

@@ -14,6 +14,8 @@ from trail.db.repositories.base import UserScopedRepository
 
 # Derived/bulky columns left out of exports: embeddings and the generated full-text vector.
 EXPORT_EXCLUDED_COLUMNS: frozenset[str] = frozenset({"embedding", "tsv"})
+# Per-table exclusions: chunk text is reconstructible from sources.raw_text plus the offsets.
+EXPORT_EXCLUDED_BY_TABLE: dict[str, frozenset[str]] = {"chunks": frozenset({"text"})}
 EXPORT_BATCH_SIZE = 500
 
 SETTINGS_FIELDS: frozenset[str] = frozenset(
@@ -72,7 +74,8 @@ class UserRepository(UserScopedRepository):
         :func:`export_sections`). Embeddings and ``tsv`` are omitted.
         """
         table, owner_col = _EXPORT_TABLES[section]
-        cols = [c for c in table.c if c.name not in EXPORT_EXCLUDED_COLUMNS]
+        excluded = EXPORT_EXCLUDED_COLUMNS | EXPORT_EXCLUDED_BY_TABLE.get(section, frozenset())
+        cols = [c for c in table.c if c.name not in excluded]
         stmt = (
             select(*cols)
             .where(owner_col == user_id)

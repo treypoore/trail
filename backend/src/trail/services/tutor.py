@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import re
+import time
 import uuid
 from decimal import Decimal
 from typing import Any
@@ -56,7 +57,8 @@ HISTORY_CHARS = 1500  # per prior turn
 TITLE_CHARS = 120
 REFUND_CODES = frozenset({"llm_timeout", "llm_unavailable", "llm_unreachable", "TimeoutError"})
 MAX_TOKENS = 600
-DEADLINE_S = 26.0  # one question must finish inside API Gateway's 30 s
+DEADLINE_S = 26.0  # one question must finish inside API Gateway's 30 s (Lambda timeout 29 s)
+EMBED_DEADLINE_S = 8.0  # the question embedding (provider retries included) gets its own cap
 AI_UNAVAILABLE_MESSAGE = "The tutor is unavailable right now. Please try again in a moment."
 
 __all__ = ["TutorMessageOut", "ask"]
@@ -182,12 +184,13 @@ async def _generate(
     history: list[dict[str, str]],
     question: str,
     items: list[Retrieved],
+    deadline_s: float = DEADLINE_S,
 ) -> GroundedRaw | None:
     """The raw answer, or ``None`` when the model refused (shown as not-in-sources)."""
     prompt = load_prompt(PROMPT_NAME, PROMPT_VERSION)
     model = settings.llm_model_smart
     try:
-        async with asyncio.timeout(DEADLINE_S):
+        async with asyncio.timeout(deadline_s):
             raw = await llm.grounded_answer(
                 model=model,
                 system=prompt.text,
@@ -291,7 +294,13 @@ async def ask(
             await check_global_budget(session, settings)
             await consume_tutor_quota(session, user_id, settings)
 
-    vector = await _embed_question(session_factory, embedder, user_id, question)
+    started = time.monotonic()
+    try:
+        async with asyncio.timeout(EMBED_DEADLINE_S):
+            vector = await _embed_question(session_factory, embedder, user_id, question)
+    except TimeoutError:
+        log.warning("embed_question_timeout")
+        raise _unavailable() from None
     async with session_factory() as session:
         result = await retrieve(
             session,
@@ -314,6 +323,8 @@ async def ask(
             history=history,
             question=question,
             items=result.items,
+            # One budget for embed + retrieval + LLM, so the whole request stays under 29 s.
+            deadline_s=max(3.0, DEADLINE_S - (time.monotonic() - started)),
         )
         answer = (
             not_in_sources(suppressed=False)

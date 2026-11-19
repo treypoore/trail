@@ -62,7 +62,9 @@ This doc covers lifecycle Phase 5. It is used in BUILD_PLAN Phase 6. **Nothing t
 - **James** runs `scripts/put_secrets.sh`. It prompts with `read -s` (no echo) for each value and creates or updates the JSON secret `trail/prod/app` with these keys:
   - `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`
   - `DATABASE_URL` (transaction pooler, `postgresql+asyncpg://...:6543/postgres`)
+  - `DATABASE_URL_MIGRATE` (optional: a direct or session-pooler URL for the migrate Lambda's DDL; unset = `DATABASE_URL`)
   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`
+  - `scripts/put_secrets.sh --dry-run` prints these key names and calls nothing. Every real run rewrites the whole secret, so enter all values each time.
 
   Agents write the script; they never run it or see the values.
 - **Runtime:** when `AWS_SECRET_ID` is set, `config.py` calls `secretsmanager:GetSecretValue` once per cold start and merges the JSON into settings. No secret values go into Lambda env vars, `amplify_outputs.json`, the repo or build logs.
@@ -71,35 +73,53 @@ This doc covers lifecycle Phase 5. It is used in BUILD_PLAN Phase 6. **Nothing t
   - `ENV=prod`, `QUEUE_BACKEND=sqs`, `SQS_QUEUE_URL` (from CDK), `CORS_ORIGINS` (Amplify domain; §6)
   - `ENABLE_YT_FETCH=false`, `AWS_SECRET_ID=trail/prod/app`, `DB_NULLPOOL=true`
   - `LLM_MODEL_SMART`, `LLM_MODEL_FAST`, `EMBEDDING_MODEL`, `LLM_DAILY_BUDGET_USD`, `LOG_LEVEL=INFO`
+  - `AI_FAKE=false`, `AUTH_TEST_MODE=false`, `FETCH_BOT_URL`, `WEEKLY_REPORTS_ENABLED`, `TIKTOKEN_CACHE_DIR=/var/task/tiktoken_cache`
+
+**Backend handler contract (Phase 6, as built by `backend-engineer`)**
+
+| Handler | Entry | Reads | Notes |
+|---|---|---|---|
+| API | `trail.lambda_api.handler` | Secret keys + env above | Mangum, `lifespan="off"`, built lazily on first invoke. Route must be `ANY` so `OPTIONS` reaches FastAPI's CORS middleware. Adds HSTS / nosniff / Referrer-Policy / X-Frame-Options. `GET /healthz?deep=1` = `SELECT 1` + pgvector check. |
+| Worker | `trail.worker.lambda_handler.handler` | Same secret + env; needs `sqs:SendMessage` on `trail-jobs` (retry re-send) | One persistent event loop per container. Returns `{"batchItemFailures": [...]}`: only unexpected infrastructure errors (DB/SQS down) fail a record; jobs `execute_job` already recorded (succeeded / failed / dead / retry-with-backoff) are SUCCESS. A retry is re-sent with `DelaySeconds` = backoff (30 s, 60 s, ...). Handles `{"scheduled":"keepalive"}` (`SELECT 1`) and `{"scheduled":"weekly_fanout"}` (no-op until Phase 8). Unknown shapes are logged and dropped. |
+| Migrate | `trail.migrate_handler.handler` | `DATABASE_URL_MIGRATE` (optional, falls back to `DATABASE_URL`) | `alembic upgrade head`; idempotent; returns `{"status":"ok","head":"<rev>"}` or raises (fails the deploy). `alembic.ini` + `alembic/` must sit at the bundle root next to `trail/`. |
+
+- **Secret JSON keys** (`trail/prod/app`; any `Settings` field name is accepted, upper-case): required `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DATABASE_URL` (`postgresql+asyncpg://...`), `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`; optional `DATABASE_URL_MIGRATE` (a direct or session-pooler URL for DDL, port 5432), `SUPABASE_ANON_KEY`. `ENV`, `AUTH_TEST_MODE` and `AWS_SECRET_ID` are never read from the secret.
+- **Lambda env**: the list above plus `AWS_REGION` (set by the runtime). `AWS_LAMBDA_FUNCTION_NAME` is set by the runtime and must not be overridden: when present the app refuses `AUTH_TEST_MODE` and any `ENV` other than `prod`.
+- **IAM**: all three functions `secretsmanager:GetSecretValue` on the secret; API and worker `sqs:SendMessage` on `trail-jobs`; worker also consumes (event source).
+- **Tokenizer**: `trail.pipeline.chunk` uses `<bundle root>/tiktoken_cache/<sha1 of the BPE URL>` when present (no env var needed; `TIKTOKEN_CACHE_DIR` pointing at the same directory also works). Produce it with `uv run python backend/scripts/seed_tiktoken_cache.py <bundle root>/tiktoken_cache` (downloads once, verifies SHA-256). If absent or unusable it falls back to downloading, then to the regex approximation, logging a warning.
+- **pgvector location**: the engine runs `SET LOCAL search_path TO public, extensions` at the start of every transaction (works through the transaction pooler; no startup parameter, no connect-time `SET`), so the `vector` type and `<=>` resolve whether the extension is in `public` (Docker) or `extensions` (Supabase).
+- **Timeouts**: API Lambda 29 s. Tutor: embedding capped at 8 s, whole question (embed + retrieval + LLM) at 26 s. Worker Lambda 300 s: a pipeline run that exceeds it is killed; its job stays `running`, and SQS redelivers after the 1800 s visibility timeout, when the stale claim (no heartbeat for 330 s) is taken over and `attempts` counts it.
+- **`GET /me/export`** is built in memory and capped at 5 MB (413 `export_too_large`); `chunks.text` is omitted (`sources.raw_text[start_char:end_char]`).
+
+**Amplify build-time variables read by `amplify/backend.ts`** (Hosting console, Environment variables; all optional):
+
+| Variable | Default | Used for |
+|---|---|---|
+| `ALERT_EMAIL` | none (no subscription is created) | SNS email subscription for the alarms |
+| `CORS_ORIGINS` | derived: `https://<AWS_BRANCH>.<AWS_APP_ID>.amplifyapp.com` (Amplify sets both vars itself) | API CORS allow-list. Set it only for a custom domain |
+| `FETCH_BOT_URL` | `<derived origin>/bot` | Contact URL in the fetcher User-Agent |
+| `WEEKLY_REPORTS_ENABLED` | `false` | Enables the weekly EventBridge rule (Phase 8) |
+| `LLM_MODEL_SMART`, `LLM_MODEL_FAST`, `EMBEDDING_MODEL`, `LLM_DAILY_BUDGET_USD` | `claude-sonnet-5-5`, `claude-haiku-5-5`, `text-embedding-3-small`, `5` | Lambda env |
+
+Because the Amplify origin is derivable at build time, `CORS_ORIGINS` needs no second deploy (this removes the first-deploy chicken-and-egg described in section 6).
 
 ## 4. Python packaging for Lambda (local bundling, no Docker)
-- `backend/requirements.lock` is generated by `uv export --no-dev --no-hashes --format requirements-txt > backend/requirements.lock` and committed. CI fails if it is stale (`uv export ... | diff - backend/requirements.lock`).
-- The asset in `amplify/functions/trail-python/resource.ts` uses:
-  ```ts
-  Code.fromAsset(path.join(repoRoot, 'backend'), {
-    bundling: {
-      image: DockerImage.fromRegistry('dummy'),   // never used; local bundling must succeed
-      local: {
-        tryBundle(outputDir: string) {
-          execSync(`uv pip install --no-cache --target ${outputDir} -r backend/requirements.lock ` +
-                   `--python-version 3.12 --python-platform x86_64-manylinux2014 --only-binary=:all:`,
-                   { cwd: repoRoot, stdio: 'inherit' });
-          execSync(`cp -r backend/src/trail ${outputDir}/trail && cp -r backend/alembic backend/alembic.ini ${outputDir}/`,
-                   { cwd: repoRoot, stdio: 'inherit' });
-          // strip tests, __pycache__, *.pyi, dist-info RECORD bloat as needed to stay < 200 MB
-          return true;
-        },
-      },
-    },
-  })
-  ```
-  Verify the exact uv flags with `uv pip install --help` for the installed version.
-- **Why x86_64:** the Amplify build host is x86_64 Amazon Linux, so `manylinux2014_x86_64` wheels match without cross-compiling surprises.
+- `backend/requirements.lock` is generated by `make lock` (`uv export --no-dev --no-hashes --no-emit-project --no-annotate --no-header`) and committed. `make lock-check` and the CI backend job fail if it is stale (they re-export and `diff`). **Run `make lock` after any dependency change.**
+- **One script builds the bundle:** `scripts/build_lambda_bundle.sh [OUTPUT_DIR]`. `make lambda-bundle` runs it into `.build/lambda` and then smoke-imports the three handlers inside the real `public.ecr.aws/lambda/python:3.12` image (local Docker only). `amplify/trail/python-code.ts` calls the same script from CDK `local.tryBundle` (the Docker image is the dummy `dummy` and is never used; the script throws on failure so the real error shows).
+- What the script does:
+  1. `uv pip install --no-cache --target <out> --python-version 3.12 --python-platform x86_64-manylinux_2_28 --only-binary=:all: -r backend/requirements.lock`. **`manylinux_2_28`, not `manylinux2014`:** `asyncpg 0.32` publishes only a `manylinux_2_28` wheel for CPython 3.12. Lambda's `python3.12` runtime is Amazon Linux 2023 (glibc 2.34), so these wheels load. The installing host's own Python version does not matter.
+  2. Copies `backend/src/trail`, `backend/alembic` and `backend/alembic.ini` into the bundle root.
+  3. Seeds `tiktoken_cache/` with `backend/scripts/seed_tiktoken_cache.py` (the cl100k BPE file, SHA-256 checked).
+  4. Removes `boto3`, `botocore`, `s3transfer`, `jmespath` (the Lambda runtime provides them; the code only calls Secrets Manager and SQS). `KEEP_BOTO=1` keeps them (159 MB instead of 132 MB).
+  5. Removes `uvloop`, `httptools`, `watchfiles`, `websockets` (uvicorn extras, unused under Mangum), tests, `__pycache__`, `*.pyi`, C headers and `RECORD` files.
+  6. Prints the 10 largest packages and the unzipped size, and **exits non-zero above 200 MB** (`BUNDLE_LIMIT_MB`).
+- The asset hash is a content hash of `backend/src`, `backend/alembic`, `requirements.lock` and the script, so the migrate Trigger re-runs only when the code changes.
 - **Handlers in one package:**
   - `trail.lambda_api.handler` = `Mangum(app, lifespan="off")`
   - `trail.worker.lambda_handler.handler` (SQS batches)
   - `trail.migrate_handler.handler` (runs `alembic upgrade head`)
 - The API keeps a normal FastAPI app, so local dev still uses `uvicorn trail.main:app`. Only the Lambda entrypoint adds Mangum.
+- **Credential-free check of the whole stack:** `npm run synth:offline` (root) synthesizes `amplify/trail/trail-backend.ts` with a plain CDK `App` and a fake account (no AWS calls), building the bundle on the way. `npx tsc --noEmit -p amplify` typechecks it. CI runs both.
 
 ## 5. Backend resources (`amplify/backend.ts`)
 Define them in a custom stack: `const stack = backend.createStack('TrailBackend')`. Use stable `aws-cdk-lib` constructs only.
@@ -130,46 +150,32 @@ Define them in a custom stack: `const stack = backend.createStack('TrailBackend'
    - Alarms: DLQ `ApproximateNumberOfMessagesVisible > 0`; HTTP API `5xx > 5` in 5 min; worker `Errors > 3` in 15 min.
    - Log retention is 14 days on all three functions.
 8. **Outputs:** `backend.addOutput({ custom: { apiUrl: httpApi.apiEndpoint, region: stack.region } })`. This lands in `amplify_outputs.json`, and the frontend reads `custom.apiUrl` in prod (local dev falls back to `VITE_API_BASE_URL`). No copying URLs by hand.
-9. **Message contract on `trail-jobs`:** `{"job_id":"<uuid>"}` from the API, or `{"scheduled":"weekly_fanout"|"keepalive"}` from EventBridge. `keepalive` runs `SELECT 1` and nothing else.
+9. **As built differences:**
+   - Resources live in a plain construct, `amplify/trail/trail-backend.ts`, so they can also be synthesized offline; `backend.ts` only wires it to Amplify (`createStack`, `addOutput`).
+   - Physical names carry no suffix on `main` (`trail-api`, `trail-worker`, `trail-migrate`, `trail-jobs`, `trail-jobs-dlq`); other branches or a sandbox get `-<branch>` or `-sbx`, so a sandbox never collides with prod.
+   - HTTP API throttling is set through the `$default` stage's `defaultRouteSettings` (20 rps, burst 40). The migrate Trigger has a 150 s custom-resource timeout for a 120 s Lambda.
+   - Each function has its own explicit 14-day `LogGroup`. All three read only `trail/prod/app` (`secret.grantRead`); the API and worker can send to the queue (`grantSendMessages`); the worker consumes it (via `SqsEventSource`).
+10. **Message contract on `trail-jobs`:** `{"job_id":"<uuid>"}` from the API, or `{"scheduled":"weekly_fanout"|"keepalive"}` from EventBridge. `keepalive` runs `SELECT 1` and nothing else.
 
-## 6. Build spec (root `amplify.yml`)
-```yaml
-version: 1
-backend:
-  phases:
-    preBuild:
-      commands:
-        - curl -LsSf https://astral.sh/uv/install.sh | sh
-        - export PATH="$HOME/.local/bin:$PATH"
-        - uv python install 3.12
-        - npm ci
-    build:
-      commands:
-        - export PATH="$HOME/.local/bin:$PATH"
-        - npx ampx pipeline-deploy --branch $AWS_BRANCH --app-id $AWS_APP_ID
-frontend:
-  phases:
-    preBuild:
-      commands:
-        - cd frontend && npm ci
-    build:
-      commands:
-        - cp ../amplify_outputs.json src/amplify_outputs.json
-        - npm run build
-  artifacts:
-    baseDirectory: frontend/dist
-    files: ['**/*']
-  cache:
-    paths: ['frontend/node_modules/**/*', 'node_modules/**/*']
-```
-Agents verify the current Gen 2 monorepo build-spec format in the Amplify docs and adapt it (for example `appRoot`, or where `amplify_outputs.json` is written).
+## 6. Build spec (root `amplify.yml`, `customHttp.yml`)
+The files are in the repo root; read them there (they are the source of truth, not a copy here). Summary:
+- **backend phase:** select Node 22, install `uv`, `npm ci`, then `npx ampx pipeline-deploy --branch $AWS_BRANCH --app-id $AWS_APP_ID --outputs-out-dir frontend/src`. While it synthesizes `amplify/backend.ts`, CDK local bundling runs `scripts/build_lambda_bundle.sh`. It writes `frontend/src/amplify_outputs.json` (git-ignored).
+- **frontend phase:** `cd frontend && npm ci`, regenerate `amplify_outputs.json` with `ampx generate outputs` if it did not carry over, `npm run build`, artifacts from `frontend/dist`. `src/lib/config.ts` reads `custom.apiUrl` from that file (via `import.meta.glob`, so its absence is fine locally) and falls back to `VITE_API_BASE_URL`.
+- It is a single app at the repo root (no `appRoot`/`applications` block, no `AMPLIFY_MONOREPO_APP_ROOT`).
+- **Custom headers** live in `customHttp.yml` (the file AWS recommends over the buildspec): CSP (`script-src 'self'`, `connect-src` = self + `https://*.execute-api.us-east-2.amazonaws.com` + `https://*.supabase.co` + `wss://*.supabase.co`, `frame-ancestors 'none'`), HSTS, nosniff, `X-Frame-Options: DENY`, Referrer-Policy, Permissions-Policy. `style-src` keeps `'unsafe-inline'` for Radix and xyflow inline styles. `frontend/tests/config.test.ts` guards the CSP file and the absence of inline scripts.
 
-**Amplify console settings** (James, gate G6.3):
-- Connect the repo `trail`, branch `main`.
-- Hosting env vars: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ENABLE_GOOGLE=false`, `ALERT_EMAIL`, `WEEKLY_REPORTS_ENABLED=false`, `CORS_ORIGINS=https://main.<appid>.amplifyapp.com`.
-- Rewrites: `</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webp)$)([^.]+$)/>` → `/index.html` (200).
-- Custom headers: the CSP and security headers from SECURITY §5. The CSP `connect-src` must include the HTTP API domain (`https://*.execute-api.us-east-2.amazonaws.com`) and the Supabase domain.
-- **First-deploy chicken-and-egg:** the Amplify domain is only known after the app is created. Create the app, then set `CORS_ORIGINS` and redeploy (one extra push).
+**Amplify console settings** (James, gate G6.3), in this order:
+1. Create the app from GitHub `trail`, branch `main`. It is a normal single-app repo: do **not** tick "My app is a monorepo".
+2. Hosting, Environment variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ENABLE_GOOGLE=false`, `ALERT_EMAIL`, `WEEKLY_REPORTS_ENABLED=false`. `CORS_ORIGINS` is optional (derived, see section 3). Do not set `VITE_API_BASE_URL` in prod (it would be ignored in favor of `custom.apiUrl` anyway).
+3. Rewrites and redirects (Hosting, Rewrites and redirects, Manage redirects), one rule:
+   - Source address: `</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webp)$)([^.]+$)/>`
+   - Target address: `/index.html`
+   - Type: `200 (Rewrite)`
+4. Build settings: leave the repo's `amplify.yml` in charge (the console editor must not override it). Custom headers come from `customHttp.yml`; nothing to paste.
+5. Confirm the SNS subscription email that AWS sends to `ALERT_EMAIL`.
+6. Supabase Auth, URL configuration: Site URL and redirect URLs = the Amplify domain (and `http://localhost:5173`).
+- **Order matters:** run `scripts/put_secrets.sh` (G6.2) **before** the first push. The migrate Trigger reads the secret during the deploy and a missing secret fails the deploy.
+- **First-deploy chicken-and-egg:** gone for CORS, because the origin is derived from `AWS_APP_ID` and `AWS_BRANCH`. Only set `CORS_ORIGINS` for a custom domain.
 
 ## 7. Local and sandbox testing
 - Day-to-day development stays local: `make dev` (uvicorn + Postgres queue + Vite). No AWS needed.
@@ -194,12 +200,15 @@ If local bundling fails inside Amplify's build image (for example a missing tool
 - Delete any leftover sandbox: `npx ampx sandbox delete`.
 
 ## 11. As built (agents fill this in during Phase 6)
+Status: **code and offline checks done; nothing deployed yet** (values marked "after deploy" are filled in after the first push).
+
 | Item | Value |
 |---|---|
-| Web URL | |
-| API URL (`custom.apiUrl`) | |
-| Lambda functions | |
-| Queue / DLQ | |
-| Rules | |
-| Bundle size (unzipped) | |
-| Deviations from this runbook | |
+| Web URL | after deploy: `https://main.<appid>.amplifyapp.com` |
+| API URL (`custom.apiUrl`) | after deploy: read it from `frontend/src/amplify_outputs.json` / the Amplify build log |
+| Lambda functions | `trail-api` (1024 MB, 29 s, `trail.lambda_api.handler`), `trail-worker` (2048 MB, 300 s, SQS batch 5, max concurrency 5), `trail-migrate` (512 MB, 120 s, runs via Trigger before the other two); Python 3.12, x86_64 |
+| Queue / DLQ | `trail-jobs` (visibility 1800 s, retention 4 d, `maxReceiveCount` 3) / `trail-jobs-dlq` (14 d); SSE-SQS, TLS enforced |
+| Rules | `trail-keepalive` (`cron(0 9 * * ? *)`, ENABLED), `trail-weekly-fanout` (`cron(0 12 ? * MON *)`, DISABLED until `WEEKLY_REPORTS_ENABLED=true`) |
+| Alarms | `trail-dlq-not-empty`, `trail-api-5xx`, `trail-worker-errors` -> SNS `trail-alerts` -> `ALERT_EMAIL` |
+| Bundle size (unzipped) | 132 MB (limit 200 MB; 159 MB if boto3 is kept in) |
+| Deviations from this runbook | `manylinux_2_28` wheels (asyncpg); boto3/botocore come from the Lambda runtime; `customHttp.yml` for headers instead of the buildspec; `uv python install` dropped (uv needs no 3.12 interpreter for a cross-platform `--target` install); CORS origin derived from `AWS_APP_ID`/`AWS_BRANCH`; outputs written with `--outputs-out-dir frontend/src` |

@@ -6,7 +6,6 @@ from __future__ import annotations
 import datetime as dt
 
 from fastapi import APIRouter, Body, Depends, Response
-from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from trail.api.deps import get_auth_admin
@@ -44,16 +43,19 @@ async def patch_me(
 
 @router.get(
     "/export",
-    response_class=StreamingResponse,
-    responses={200: {"content": {"application/json": {}}, "description": "JSON export"}},
+    response_class=Response,
+    responses={
+        200: {"content": {"application/json": {}}, "description": "JSON export"},
+        413: {"model": ErrorEnvelope},
+    },
 )
 async def export_me(
     user: CurrentUser = Depends(get_current_user),
     session_factory: SessionFactory = Depends(get_session_factory),
-) -> StreamingResponse:
+) -> Response:
     filename = f"trail-export-{dt.datetime.now(dt.UTC):%Y%m%d}.json"
-    return StreamingResponse(
-        account.stream_export(session_factory, user.id),
+    return Response(
+        content=await account.build_export(session_factory, user.id),
         media_type="application/json",
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',

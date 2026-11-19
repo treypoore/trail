@@ -246,6 +246,41 @@ async def test_export_contains_every_section(
     assert data["concepts"][0]["status"] == "active"
 
 
+async def test_export_omits_chunk_text_and_says_how_to_rebuild_it(
+    api_client: httpx.AsyncClient, user_a: TestUser, db_session: AsyncSession
+) -> None:
+    await seed_full_account(db_session, user_a.id)
+    data = (await api_client.get(f"{ME}/export", headers=user_a.headers)).json()
+    assert data["chunks"], "seed has a chunk"
+    for chunk in data["chunks"]:
+        assert "text" not in chunk
+        assert {"start_char", "end_char", "source_id"} <= set(chunk)
+    assert "sources.raw_text[chunks.start_char:chunks.end_char]" in data["notes"]
+    assert data["sources"][0]["raw_text"]
+
+
+async def test_export_over_the_cap_is_413_envelope(
+    api_client: httpx.AsyncClient,
+    user_a: TestUser,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await seed_full_account(db_session, user_a.id)
+    monkeypatch.setattr("trail.services.account.EXPORT_MAX_BYTES", 200)
+    import trail.services.account as acct
+
+    monkeypatch.setattr(acct, "build_export", _with_cap(acct.build_export, 200), raising=True)
+    resp = await api_client.get(f"{ME}/export", headers=user_a.headers)
+    _assert_envelope(resp, 413, "export_too_large")
+
+
+def _with_cap(fn: Any, cap: int) -> Any:
+    async def wrapped(session_factory: Any, user_id: Any, **kw: Any) -> bytes:
+        return await fn(session_factory, user_id, max_bytes=cap, **kw)
+
+    return wrapped
+
+
 async def test_export_of_empty_account_has_empty_sections(
     api_client: httpx.AsyncClient, user_a: TestUser
 ) -> None:

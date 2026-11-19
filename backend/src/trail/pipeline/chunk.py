@@ -9,22 +9,26 @@ Invariant (tested): ``text[span.char_start:span.char_end] == span.text`` for eve
 UI can show a chunk in the context of the cleaned ``raw_text``. Spans never start or end in
 whitespace.
 
-Tokenizer: ``tiktoken`` downloads the ``cl100k_base`` BPE file on first use and caches it in
+Tokenizer: a bundled copy of the ``cl100k_base`` BPE file is used when present (see
+:func:`bundled_bpe_path`): ``<bundle root>/tiktoken_cache/<sha1 of the BPE URL>``, produced by
+``backend/scripts/seed_tiktoken_cache.py`` and copied into the Lambda bundle, so a cold start
+needs no download. Otherwise ``tiktoken`` downloads the file on first use and caches it in
 ``$TIKTOKEN_CACHE_DIR`` (falls back to ``$DATA_GYM_CACHE_DIR``, then ``<tmp>/data-gym-cache``).
-On Lambda only ``/tmp`` is writable, so either pre-seed the file into the bundle and point
-``TIKTOKEN_CACHE_DIR`` at it, or leave the default (``/tmp``) and accept one download per cold
-start. If the encoding cannot be loaded (no network, no cache), a regex approximation is used:
-token counts only size chunks, so an approximation is acceptable (AI_SPEC §2).
+If the encoding cannot be loaded at all (no network, no cache), a regex approximation is used and
+a warning is logged: token counts only size chunks, so an approximation is acceptable (AI_SPEC §2).
 See https://github.com/openai/tiktoken (``tiktoken/load.py``: ``read_file_cached``).
 """
 
 from __future__ import annotations
 
+import base64
 import bisect
+import hashlib
 import re
 import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 from typing import Protocol
 
 import structlog
@@ -108,9 +112,63 @@ class TiktokenTokenizer:
         return len(self._encode(text))
 
 
+CL100K_BPE_URL = "https://openaipublic.blob.core.windows.net/encodings/cl100k_base.tiktoken"
+CL100K_BPE_SHA256 = "223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7"
+# tiktoken names its cache file after the SHA-1 of the URL.
+CL100K_CACHE_NAME = hashlib.sha1(CL100K_BPE_URL.encode()).hexdigest()
+# Copied from tiktoken_ext.openai_public.cl100k_base (a test checks they still match).
+CL100K_PAT = (
+    r"""'(?i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}++|\p{N}{1,3}+| ?[^\s\p{L}\p{N}]++[\r\n]*+"""
+    r"""|\s++$|\s*[\r\n]|\s+(?!\S)|\s"""
+)
+CL100K_SPECIAL_TOKENS = {
+    "<|endoftext|>": 100257,
+    "<|fim_prefix|>": 100258,
+    "<|fim_middle|>": 100259,
+    "<|fim_suffix|>": 100260,
+    "<|endofprompt|>": 100276,
+}
+
+
+def bundled_bpe_path() -> Path | None:
+    """The bundled BPE file, if present: next to the ``trail`` package (the Lambda bundle root,
+    or ``backend/src`` in a checkout) or one level up (``backend/``)."""
+    package_parent = Path(__file__).resolve().parents[2]
+    for root in (package_parent, package_parent.parent):
+        candidate = root / "tiktoken_cache" / CL100K_CACHE_NAME
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def load_bundled_encoding(path: Path) -> object:
+    """Build the cl100k_base Encoding from a local BPE file, verifying its SHA-256."""
+    import tiktoken
+
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != CL100K_BPE_SHA256:
+        raise ValueError("bundled cl100k_base file failed its hash check")
+    ranks = {
+        base64.b64decode(token): int(rank)
+        for token, rank in (line.split() for line in data.splitlines() if line)
+    }
+    return tiktoken.Encoding(
+        name="cl100k_base",
+        pat_str=CL100K_PAT,
+        mergeable_ranks=ranks,
+        special_tokens=CL100K_SPECIAL_TOKENS,
+    )
+
+
 @lru_cache(maxsize=1)
 def get_tokenizer() -> Tokenizer:
-    """cl100k_base via tiktoken, or the regex approximation if it cannot be loaded."""
+    """cl100k_base via tiktoken (bundled file first), or the regex approximation."""
+    bundled = bundled_bpe_path()
+    if bundled is not None:
+        try:
+            return TiktokenTokenizer(load_bundled_encoding(bundled))
+        except Exception as exc:
+            log.warning("tiktoken_bundled_file_unusable", error_type=type(exc).__name__)
     try:
         import tiktoken
 

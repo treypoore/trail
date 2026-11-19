@@ -123,6 +123,35 @@ class JobRepository(UserScopedRepository):
         job = (await self.session.execute(stmt)).scalar_one_or_none()
         return None if job is None else _claimed(job)
 
+    async def claim_by_id(
+        self, job_id: uuid.UUID, stale_lease: dt.timedelta
+    ) -> tuple[ClaimedJob | None, Job | None]:
+        """Claim one specific job (SQS delivery): ``queued`` and due, or ``running`` with a
+        heartbeat older than ``stale_lease`` (its Lambda died). Marks it running, attempts + 1.
+
+        Returns ``(claimed, None)`` on success. Otherwise ``(None, row)`` with the current row
+        (``None`` if it does not exist) so the caller can tell a duplicate delivery of a finished
+        job from one that is not due yet.
+        """
+        due = (Job.status == JobStatus.QUEUED) & (Job.run_after <= func.now())
+        stale = (Job.status == JobStatus.RUNNING) & (Job.updated_at < func.now() - stale_lease)
+        stmt = (
+            update(Job)
+            .where(Job.id == job_id, due | stale)
+            .values(status=JobStatus.RUNNING, attempts=Job.attempts + 1, updated_at=func.now())
+            .returning(Job)
+            .execution_options(synchronize_session=False)
+        )
+        job = (await self.session.execute(stmt)).scalar_one_or_none()
+        if job is not None:
+            return _claimed(job), None
+        current = (
+            await self.session.execute(
+                select(Job).where(Job.id == job_id).execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
+        return None, current
+
     async def get(self, job_id: uuid.UUID) -> ClaimedJob | None:
         job = (await self.session.execute(select(Job).where(Job.id == job_id))).scalar_one_or_none()
         return None if job is None else _claimed(job)

@@ -12,7 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/src/trail/config.py -> parents[3] is the repo root.
@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     )
     # Empty = unset: the worker falls back to DATABASE_URL (see worker_database_url).
     database_url_worker: str = Field(default="", repr=False)
+    # Empty = unset: migrations fall back to DATABASE_URL (see migrate_database_url). Prefer a
+    # direct / session-pooler connection for DDL when the runtime URL is the transaction pooler.
+    database_url_migrate: str = Field(default="", repr=False)
     test_database_url: str = Field(
         default="postgresql+asyncpg://trail:trail@localhost:54329/trail_test", repr=False
     )
@@ -85,11 +88,19 @@ class Settings(BaseSettings):
     aws_secret_id: str = ""
     db_nullpool: bool = False
     weekly_reports_enabled: bool = False
+    # Set by the Lambda runtime itself (never by hand). Non-empty = running in Lambda, where test
+    # auth must be impossible and ENV must be "prod".
+    aws_lambda_function_name: str = ""
 
     @model_validator(mode="after")
     def _auth_test_mode_only_in_test(self) -> Self:
         if self.auth_test_mode and self.env != "test":
             raise ValueError("AUTH_TEST_MODE=true is only allowed when ENV=test")
+        if self.aws_lambda_function_name:
+            if self.auth_test_mode:
+                raise ValueError("AUTH_TEST_MODE=true is never allowed inside AWS Lambda")
+            if self.env != "prod":
+                raise ValueError("ENV must be 'prod' when running inside AWS Lambda")
         return self
 
     @property
@@ -103,7 +114,33 @@ class Settings(BaseSettings):
         """The worker's DB URL, falling back to DATABASE_URL when DATABASE_URL_WORKER is unset."""
         return self.database_url_worker or self.database_url
 
+    @property
+    def migrate_database_url(self) -> str:
+        """The migration DB URL, falling back to DATABASE_URL when DATABASE_URL_MIGRATE is unset."""
+        return self.database_url_migrate or self.database_url
+
+
+def load_settings() -> Settings:
+    """Build Settings from env/.env, then merge Secrets Manager values when AWS_SECRET_ID is set.
+
+    Validation errors are re-raised with field names only (a pydantic error would echo the
+    offending value, which may be a secret).
+    """
+    base = Settings()
+    if not base.aws_secret_id:
+        return base
+    from trail.secrets import PROTECTED_KEYS, SecretsLoadError, fetch_secret_values
+
+    values = fetch_secret_values(base.aws_secret_id, base.aws_region)
+    known = set(Settings.model_fields)
+    overrides = {k: v for k, v in values.items() if k in known and k not in PROTECTED_KEYS}
+    try:
+        return Settings(**overrides)
+    except ValidationError as exc:
+        fields = sorted({str(e["loc"][0]) for e in exc.errors() if e["loc"]})
+        raise SecretsLoadError(f"secret has invalid values for: {', '.join(fields)}") from None
+
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return load_settings()

@@ -399,3 +399,21 @@ async def test_user_b_cannot_read_a_chunk_through_own_source(
     resp = await api_client.get(f"{URL}/{b_source}/chunks/{chunk.id}", headers=user_b.headers)
     assert resp.status_code == 404
     assert "secret" not in resp.text
+
+
+async def test_queue_outage_marks_the_source_failed_so_the_user_can_retry(
+    api_client: httpx.AsyncClient, api_app: FastAPI, db_session: AsyncSession, user_a: TestUser
+) -> None:
+    from trail.api.deps import get_job_queue
+
+    class _DownQueue:
+        async def dispatch(self, job_id: uuid.UUID, *, delay_seconds: int = 0) -> None:
+            raise ConnectionError("sqs unreachable")
+
+    api_app.dependency_overrides[get_job_queue] = lambda: _DownQueue()
+    resp = await _post(api_client, user_a, kind="text_note", text=NOTE + " outage")
+    assert resp.status_code == 202
+    source = resp.json()["source"]
+    assert source["status"] == "failed"
+    assert source["error_code"] == "queue_unavailable"
+    assert "sqs unreachable" not in resp.text

@@ -17,7 +17,12 @@ from trail.config import Settings, get_settings
 from trail.db.session import dispose_engine
 from trail.errors import register_exception_handlers
 from trail.logging import configure_logging, get_logger
-from trail.middleware import REQUEST_ID_HEADER, RequestIdMiddleware, UnhandledErrorMiddleware
+from trail.middleware import (
+    REQUEST_ID_HEADER,
+    RequestIdMiddleware,
+    SecurityHeadersMiddleware,
+    UnhandledErrorMiddleware,
+)
 
 API_V1_PREFIX = "/api/v1"
 
@@ -38,6 +43,8 @@ def _assert_safe_config(settings: Settings) -> None:
     # (e.g. model_construct) can never start the app with test auth outside ENV=test.
     if settings.auth_test_mode and settings.env != "test":
         raise UnsafeConfigError("AUTH_TEST_MODE=true is only allowed when ENV=test")
+    if settings.aws_lambda_function_name and (settings.auth_test_mode or settings.env != "prod"):
+        raise UnsafeConfigError("inside AWS Lambda ENV must be 'prod' and AUTH_TEST_MODE off")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -59,10 +66,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_exception_handlers(app)
 
     # Middleware: the last added is outermost, so requests flow
-    # RequestId -> CORS -> UnhandledError -> app. RequestId outermost means every response
-    # (preflights and 500s included) carries X-Request-ID; UnhandledError inside CORS means a 500
-    # still carries CORS headers. CORS per SECURITY §5: explicit origins, no credentials (the
-    # Bearer token is a header, not a cookie).
+    # RequestId -> SecurityHeaders -> CORS -> UnhandledError -> app. RequestId outermost means
+    # every response (preflights and 500s included) carries X-Request-ID; UnhandledError inside
+    # CORS means a 500 still carries CORS headers. CORS per SECURITY §5: explicit origins, no
+    # credentials (the Bearer token is a header, not a cookie).
     app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(
         CORSMiddleware,
@@ -72,6 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["Authorization", "Content-Type", "Idempotency-Key", REQUEST_ID_HEADER],
         expose_headers=[REQUEST_ID_HEADER],
     )
+    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestIdMiddleware)
 
     app.include_router(health.router)

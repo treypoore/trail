@@ -21,14 +21,12 @@ dependencies = [
     "pydantic==2.14.3",
     "pydantic-settings==2.16.3",
     "pyjwt[crypto]==2.15.1",
-    "slowapi==0.1.10",
     "sqlalchemy[asyncio]==2.1.9",
     "structlog==26.1.0",
     "tiktoken==0.14.0",
     "trafilatura==2.3.1",
     "tzdata==2026.6",
     "uvicorn[standard]==0.54.0",
-    "youtube-transcript-api==1.2.5",
 ]
 
 [build-system]

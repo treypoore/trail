@@ -57,7 +57,7 @@ flowchart LR
 | LLM | Anthropic Claude via `anthropic` SDK: **smart** (Sonnet tier) for card generation, tutor and report narrative; **fast** (Haiku tier) for concept extraction and canonicalization adjudication | Strong structured output (tool use) and **native citations via `search_result` blocks**, which is exactly what a grounded tutor needs. Same reasoning as Deal's lifecycle doc. Wrapped in a `LLMProvider` interface so Gemini can be swapped in by config. |
 | Embeddings | OpenAI `text-embedding-3-small`, 1536-d | Deal's choice: cheap, good quality, and 1536-d fits pgvector HNSW. Wrapped in an `EmbeddingProvider` interface. |
 | Spaced repetition | `fsrs` (py-fsrs), pinned | Official FSRS implementation. The card state is serializable and maps cleanly to columns. |
-| Content extraction | `trafilatura` (articles), `youtube-transcript-api` (best-effort, local dev), `tiktoken` (token counting for chunking) | trafilatura is the most robust open-source main-text extractor. Transcripts degrade gracefully to `needs_input`. |
+| Content extraction | `trafilatura` (articles), a small in-repo httpx transcript fetcher (best-effort, local dev; the `youtube-transcript-api` package is not used), `tiktoken` (token counting for chunking) | trafilatura is the most robust open-source main-text extractor. Transcripts degrade gracefully to `needs_input`. |
 | Queue / async | AWS SQS standard queue + DLQ (maxReceiveCount 3) → worker Lambda (zip package, Python 3.12, 2048 MB, 300 s timeout, batch 5) | A 2-hour podcast transcript is roughly 30k tokens and takes 1–3 minutes to process, so it must not block a request. Scales to zero. Same pattern as Deal's ML workers. |
 | Local queue | `PostgresJobQueue`: the worker polls `app.jobs` with `FOR UPDATE SKIP LOCKED` | Zero extra infrastructure for local dev and tests. The same handler code runs in both modes. |
 | API hosting | **AWS Amplify Gen 2 backend:** FastAPI on a Python 3.12 Lambda (x86_64, 1024 MB, 29 s timeout) via **Mangum**, behind an **API Gateway HTTP API** | James's choice, consistent with Deal's 3.4 deploy. One push deploys everything, and it costs nearly nothing when idle. Amplify Hosting compute is Node-only, so the Python API runs as an Amplify custom function (D2). Trade-offs: cold starts and the 30 s HTTP API cap (only the tutor is synchronous). |
@@ -410,7 +410,7 @@ Errors always use the envelope `{"error":{"code":"not_found","message":"..."}}`.
 | `GET /healthz` | Liveness | No auth. `?deep=1` runs `SELECT 1` (keeps Supabase awake). |
 | `GET /me` | Profile + settings | Upserts `app.users` on first call (JIT provisioning from the JWT). |
 | `PATCH /me` | Update timezone, daily limit, retention | Validated ranges. |
-| `GET /me/export` | Full JSON export of the user's data | Streams JSON. |
+| `GET /me/export` | Full JSON export of the user's data | One JSON document, built in memory and capped at 5 MB (Lambda/API Gateway cannot return more than ~6 MB); over the cap returns **413** `export_too_large`. `chunks.text` and embeddings are omitted: chunk text is `sources.raw_text[start_char:end_char]` (stated in the document's `notes` field). |
 | `DELETE /me` | Delete account and all data | Requires body `{"confirm":"DELETE"}`. |
 | `POST /sources` | Create source | Body: `{kind, url?, text?, title?}`. Validates kind/field combinations and size limits; rate-limited (AI_SPEC §10). Returns **202** `{source, job_id}`. Duplicate content returns **200** with the existing source and `"duplicate":true`. |
 | `GET /sources` | List | Filters `status`, `q` (title search). |

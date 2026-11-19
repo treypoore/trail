@@ -23,7 +23,7 @@ FRONTEND := frontend
 PY_RUN   := PYTHONPATH=src uv run --no-sync
 
 .PHONY: help setup dev db-up db-down test test-backend test-web e2e lint format \
-        migrate migration eval seed lambda-bundle
+        migrate migration eval seed lambda-bundle lock lock-check
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -89,5 +89,13 @@ eval: ## Run docs/EVALS.md suites against real APIs (costs money; needs CONFIRM=
 seed: ## Load evals/fixtures as a demo user's sources (local only)
 	@echo "make seed: not implemented until Phase 2 (sources and ingestion pipeline)." >&2; exit 1
 
-lambda-bundle: ## Build the Lambda package into .build/lambda and print its unzipped size (< 200 MB)
-	@echo "make lambda-bundle: not implemented until Phase 6 (deploy R1 to Amplify)." >&2; exit 1
+lambda-bundle: ## Build the Lambda package into .build/lambda, smoke-import the handlers, print size (< 200 MB)
+	scripts/build_lambda_bundle.sh .build/lambda
+	@scripts/smoke_bundle_imports.sh .build/lambda
+
+lock: ## Regenerate backend/requirements.lock (Lambda dependency pins) from uv.lock
+	cd $(BACKEND) && uv export --no-dev --no-hashes --no-emit-project --no-annotate --no-header --format requirements-txt -o requirements.lock
+
+lock-check: ## Fail if backend/requirements.lock is stale (CI runs the same check)
+	cd $(BACKEND) && uv export --frozen --no-dev --no-hashes --no-emit-project --no-annotate --no-header --format requirements-txt | diff -u requirements.lock - \
+	  && echo "requirements.lock is up to date"

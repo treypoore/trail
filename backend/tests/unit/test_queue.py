@@ -54,3 +54,31 @@ async def test_sqs_dispatch_sends_job_id_body() -> None:
 def test_sqs_requires_queue_url() -> None:
     with pytest.raises(ValueError, match="SQS_QUEUE_URL"):
         SqsJobQueue("", _StubSqs())
+
+
+async def test_sqs_dispatch_with_delay_sets_delay_seconds_clamped() -> None:
+    stub = _StubSqs()
+    queue = SqsJobQueue("https://sqs.us-east-2.amazonaws.com/1/trail-jobs", stub)
+    job_id = uuid.uuid4()
+    await queue.dispatch(job_id, delay_seconds=60)
+    await queue.dispatch(job_id, delay_seconds=5000)
+    await queue.dispatch(job_id, delay_seconds=0)
+    assert [m.get("DelaySeconds") for m in stub.sent] == [60, 900, None]
+
+
+def test_build_job_queue_selects_sqs_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    import boto3
+
+    monkeypatch.setattr(boto3, "client", lambda *_a, **_k: _StubSqs())
+    queue = build_job_queue(
+        Settings(_env_file=None, queue_backend="sqs", sqs_queue_url="https://sqs.x/1/trail-jobs")
+    )
+    assert isinstance(queue, SqsJobQueue)
+
+
+def test_build_job_queue_sqs_without_url_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    import boto3
+
+    monkeypatch.setattr(boto3, "client", lambda *_a, **_k: _StubSqs())
+    with pytest.raises(ValueError, match="SQS_QUEUE_URL"):
+        build_job_queue(Settings(_env_file=None, queue_backend="sqs"))

@@ -30,7 +30,7 @@ from trail.auth import StaticKeyVerifier, issuer_for
 from trail.auth_test_keys import TEST_KEY_ID, generate_test_private_key
 from trail.config import Settings, get_settings
 from trail.db.repositories.users import UserRepository
-from trail.db.session import SessionFactory, get_session_factory
+from trail.db.session import SessionFactory, get_session_factory, install_search_path
 from trail.main import create_app
 from trail.services.account import NoopAuthAdmin
 
@@ -83,7 +83,7 @@ def migrated_db(test_database_url: str) -> str:
 
 @pytest.fixture
 async def db_engine(migrated_db: str) -> AsyncIterator[AsyncEngine]:
-    engine = create_async_engine(migrated_db, poolclass=NullPool)
+    engine = install_search_path(create_async_engine(migrated_db, poolclass=NullPool))
     yield engine
     await engine.dispose()
 

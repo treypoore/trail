@@ -25,8 +25,8 @@ INGEST_SOURCE = "ingest_source"
 
 
 class JobQueue(Protocol):
-    async def dispatch(self, job_id: uuid.UUID) -> None:
-        """Hand a committed ``app.jobs`` row to the backend."""
+    async def dispatch(self, job_id: uuid.UUID, *, delay_seconds: int = 0) -> None:
+        """Hand a committed ``app.jobs`` row to the backend (optionally not before a delay)."""
         ...
 
 

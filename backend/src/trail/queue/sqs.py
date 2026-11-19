@@ -1,5 +1,6 @@
-"""SQS-backed queue (prod, D3). Skeleton for Phase 6: sends ``{"job_id": "<uuid>"}`` to a
-standard queue (no ``MessageGroupId``). The Lambda worker loads the ``app.jobs`` row by id."""
+"""SQS-backed queue (prod, D3): sends ``{"job_id": "<uuid>"}`` to a standard queue (no
+``MessageGroupId``). The ``app.jobs`` row stays the source of truth; the Lambda worker loads and
+claims it by id. A retry with backoff is re-sent with ``DelaySeconds`` (SQS maximum 900)."""
 
 from __future__ import annotations
 
@@ -9,6 +10,8 @@ import uuid
 from typing import Any
 
 from trail.config import Settings
+
+SQS_MAX_DELAY_SECONDS = 900
 
 
 class SqsJobQueue:
@@ -21,11 +24,21 @@ class SqsJobQueue:
     @classmethod
     def from_settings(cls, settings: Settings) -> SqsJobQueue:
         import boto3
+        from botocore.config import Config
 
-        return cls(settings.sqs_queue_url, boto3.client("sqs", region_name=settings.aws_region))
-
-    async def dispatch(self, job_id: uuid.UUID) -> None:
-        body = json.dumps({"job_id": str(job_id)})
-        await asyncio.to_thread(
-            self._client.send_message, QueueUrl=self._queue_url, MessageBody=body
+        client = boto3.client(
+            "sqs",
+            region_name=settings.aws_region,
+            config=Config(connect_timeout=3, read_timeout=5, retries={"max_attempts": 3}),
         )
+        return cls(settings.sqs_queue_url, client)
+
+    async def dispatch(self, job_id: uuid.UUID, *, delay_seconds: int = 0) -> None:
+        kwargs: dict[str, Any] = {
+            "QueueUrl": self._queue_url,
+            "MessageBody": json.dumps({"job_id": str(job_id)}),
+        }
+        delay = max(0, min(int(delay_seconds), SQS_MAX_DELAY_SECONDS))
+        if delay:
+            kwargs["DelaySeconds"] = delay
+        await asyncio.to_thread(self._client.send_message, **kwargs)

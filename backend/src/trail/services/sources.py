@@ -63,6 +63,28 @@ async def _enqueue_ingest(
     )
 
 
+async def _dispatch_or_fail(
+    session: AsyncSession, queue: JobQueue, user_id: uuid.UUID, source: Source, job_id: uuid.UUID
+) -> Source:
+    """Hand the committed job to the queue. If the queue is unreachable (SQS outage) the source
+    would sit in ``queued`` forever, so it is marked ``failed(queue_unavailable)`` instead and
+    the user can press Retry."""
+    try:
+        await queue.dispatch(job_id)
+    except Exception as exc:
+        log.error("job_dispatch_failed", job_id=str(job_id), error=type(exc).__name__)
+        failed = await SourceRepository(session).update(
+            user_id,
+            source.id,
+            status=SourceStatus.FAILED,
+            error_code="queue_unavailable",
+            status_detail="We could not start processing this source. Please retry in a moment.",
+        )
+        await session.commit()
+        return failed or source
+    return source
+
+
 async def create_source(
     session: AsyncSession,
     queue: JobQueue,
@@ -112,7 +134,7 @@ async def create_source(
         if existing is None:
             raise
         return CreateResult(source=existing, job_id=None, duplicate=True)
-    await queue.dispatch(job_id)
+    source = await _dispatch_or_fail(session, queue, user_id, source, job_id)
     log.info("source_created", source_id=str(source.id), kind=source.kind.value)
     return CreateResult(source=source, job_id=job_id, duplicate=False)
 
@@ -201,7 +223,7 @@ async def patch_source(
         job_id = await _enqueue_ingest(session, updated, reset=True, from_step="extracting")
     await session.commit()
     if job_id is not None:
-        await queue.dispatch(job_id)
+        updated = await _dispatch_or_fail(session, queue, user_id, updated, job_id)
     return updated
 
 
@@ -218,7 +240,7 @@ async def retry_source(
         raise NotFoundError(SOURCE_NOT_FOUND)
     job_id = await _enqueue_ingest(session, updated, reset=True)
     await session.commit()
-    await queue.dispatch(job_id)
+    updated = await _dispatch_or_fail(session, queue, user_id, updated, job_id)
     return updated, job_id
 
 

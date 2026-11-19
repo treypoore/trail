@@ -13,13 +13,17 @@ from trail.db.session import NULLPOOL_CONNECT_ARGS, engine_kwargs, get_session_f
 
 def test_default_pool_settings() -> None:
     kw = engine_kwargs(Settings(_env_file=None, db_nullpool=False))
-    assert kw == {"pool_size": 5, "pool_pre_ping": True}
+    assert kw == {"pool_size": 5, "pool_pre_ping": True, "connect_args": {"timeout": 10}}
 
 
 def test_nullpool_disables_prepared_statement_caches() -> None:
     kw = engine_kwargs(Settings(_env_file=None, db_nullpool=True))
     assert kw["poolclass"] is NullPool
-    assert kw["connect_args"] == {"statement_cache_size": 0, "prepared_statement_cache_size": 0}
+    assert kw["connect_args"] == {
+        "timeout": 10,
+        "statement_cache_size": 0,
+        "prepared_statement_cache_size": 0,
+    }
     assert kw["connect_args"] is not NULLPOOL_CONNECT_ARGS  # callers may not mutate the default
 
 

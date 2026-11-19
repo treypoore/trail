@@ -522,3 +522,40 @@ async def test_source_title_is_sanitized_for_the_model(
     assert "\x01" not in title
     assert "\n" not in title
     assert len(title) < 140
+
+
+async def test_hung_question_embedding_is_503_within_its_own_cap(
+    db_session: AsyncSession,
+    session_factory: SessionFactory,
+    settings: Settings,
+    user_a: TestUser,
+    embedder: FakeEmbeddingProvider,
+    seed_source: SeedFn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Embedding + retrieval + LLM share one budget, so a hung embedder cannot push the request
+    past API Gateway's 30 s."""
+    import asyncio
+
+    import trail.services.tutor as tutor
+
+    await seed_source(user_a.id, "Pets", [CATS])
+    thread_id = await _thread(db_session, user_a)
+
+    async def hang(_texts: list[str]) -> object:
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(embedder, "embed", hang)
+    monkeypatch.setattr(tutor, "EMBED_DEADLINE_S", 0.05)
+    with pytest.raises(AppError) as exc:
+        await ask(
+            session_factory,
+            FakeLLMProvider(),
+            embedder,
+            settings,
+            user_id=user_a.id,
+            thread_id=thread_id,
+            question=CATS,
+        )
+    assert exc.value.code == "ai_unavailable"
+    assert await _messages(db_session, thread_id) == []

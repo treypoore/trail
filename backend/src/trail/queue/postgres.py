@@ -20,7 +20,7 @@ STALE_LEASE = dt.timedelta(seconds=60)
 
 
 class PostgresJobQueue:
-    async def dispatch(self, job_id: uuid.UUID) -> None:
+    async def dispatch(self, job_id: uuid.UUID, *, delay_seconds: int = 0) -> None:
         return None
 
 

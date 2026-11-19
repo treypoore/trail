@@ -1,0 +1,22 @@
+{
+  "name": "trail-infra",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Amplify Gen 2 backend (CDK) for Trail. The web app lives in frontend/, the API in backend/.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck:amplify": "tsc --noEmit -p amplify",
+    "synth:offline": "tsx amplify/scripts/synth-offline.ts"
+  },
+  "devDependencies": {
+    "@aws-amplify/backend": "1.25.1",
+    "@aws-amplify/backend-cli": "1.10.0",
+    "@types/node": "24.19.2",
+    "aws-cdk-lib": "2.277.0",
+    "constructs": "10.8.1",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}
