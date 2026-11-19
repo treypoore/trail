@@ -9,17 +9,28 @@
 - **Manual gates (James):** the only times to stop and ask. Batch them into one message at the start of the phase when possible.
 - **Course link:** which AIML-515 assignment this phase feeds.
 
-**Run order for AIML-515 (follow this, not the phase numbers):**
+**Run order for AIML-515: DEADLINE MODE (set by James 2026-11-19; 5.3, 5.4 and 6.2 due 2026-11-19 22:00). Follow this, not the phase numbers:**
 
 | Order | Phase | Feeds |
 |---|---|---|
 | 1 | 0 → 1 → 2 → 3 → 4 → 5 | 5.3 (core features on localhost) |
-| 2 | 7 → 8 (local only: AC7.5 and the prod half of AC8.3 are **deferred** until Phase 6) | 5.3 (all four key features from the 5.2 use case) |
+| 2 | 6 (deploy R1) | 6.2 |
 | 3 | **9A** (local testing, security and accessibility pass) | 5.4 |
-| 4 | 6, then re-check the deferred ACs of 7 and 8 on prod | 6.2 |
-| 5 | 9 (remaining prod items: ZAP, cost) → 10 | 6.2, 6.3, 6.4 |
+| — | 7, 8, 9, 10 **deferred to v1.1** | — |
 
-A phase may start when every **earlier phase in this run order** is verified. Phase 6 counts as deferred, not missing.
+A phase may start when every **earlier phase in this run order** is verified, or closed with its unresolved items logged in PROGRESS (deadline mode allows one fix-and-verify loop per phase).
+
+**Deadline-mode scope cuts (James, 2026-11-19):**
+- Phase 2: no YouTube fetching. A YouTube source always goes to `needs_input`, and the user pastes the transcript.
+- Phase 3: concepts and canonicalization only. Relation extraction and co-occurrence edges are skipped.
+- Phase 4: recall cards only, no MCQ.
+
+**Deadline-mode process (James, 2026-11-19):**
+- Phases run back to back without waiting for James between them.
+- At most one fix-and-verify loop per phase. Anything still unresolved is logged in PROGRESS, and the build moves on.
+- `code-reviewer` runs only for Phases 1 and 5 and the 9A security audit. The `verifier` still checks every phase.
+- No push to GitHub until Phase 6.
+- Approvals (such as `make eval` runs) are queued into one list in PROGRESS for James. Unblocked work continues.
 
 **Release map:**
 - **R1 (core loop)** = Phases 0–6. Phase 6 deploys R1 to AWS, so a working URL exists early.

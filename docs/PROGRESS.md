@@ -3,7 +3,8 @@
 The agents update this file at the end of every phase and whenever they get blocked. James reads it first after stepping away. Keep it current and short: details go in `BUILD_LOG.md`.
 
 ## Current status
-- **Current phase:** Phase 0 ✅ verified. Next: Phase 1 (data model, auth and account)
+- **Mode:** DEADLINE MODE (James, 2026-11-19). 5.3, 5.4 and 6.2 are due 2026-11-19 22:00. Run order: 1 → 2 → 3 → 4 → 5 → 6 → 9A. Phases 7, 8, 9 and 10 are deferred to v1.1.
+- **Current phase:** Phase 1 (data model, auth and account) in progress; the frontend auth commit has landed (2f21930)
 - **Last verified:** Phase 0 on 2026-11-19 (verifier: AC0.1–AC0.5 PASS at a7492ee)
 - **Live URLs:** web: n/a · API: n/a
 - **Release:** R1 ☐ local · ☐ deployed  |  R2 ☐ local · ☐ deployed
@@ -17,12 +18,12 @@ The agents update this file at the end of every phase and whenever they get bloc
 | 3 Concepts | ☐ | | | |
 | 4 Review (FSRS) | ☐ | | | |
 | 5 Tutor | ☐ | | | |
-| 6 Deploy R1 | ⏸ deferred to Workshop 6 (run order) | | | |
-| 7 Map | ☐ | | | |
-| 8 Goals + report | ☐ | | | |
+| 6 Deploy R1 | ☐ (runs after 5 in deadline mode) | | | |
+| 7 Map | ⏸ deferred to v1.1 | | | |
+| 8 Goals + report | ⏸ deferred to v1.1 (includes the Settings "Goal" field) | | | |
 | 9A Local test + security pass (5.4) | ☐ | | | |
-| 9 Hardening (prod items) | ☐ | | | |
-| 10 Release package | ☐ | | | |
+| 9 Hardening (prod items) | ⏸ deferred to v1.1 | | | |
+| 10 Release package | ⏸ deferred to v1.1 | | | |
 
 ## Environment checklist (James)
 - [x] GitHub repo `trail` created (private) and kit pushed (`origin` = treypoore/trail, `gh` authed)
@@ -53,10 +54,29 @@ The agents update this file at the end of every phase and whenever they get bloc
 | E9 Retrieval hit@8 | ≥ 0.85 | | | |
 
 ## Scope cuts (made to protect the "must work" bar)
-_None yet._
+Deadline mode (James, 2026-11-19):
+- **Phases 7, 8, 9 and 10** are deferred to v1.1. That includes the concept map, goals, the weekly report, prod hardening (ZAP, cost) and the release package.
+- **Phase 2:** no YouTube fetching. A YouTube source always goes to `needs_input`, and the user pastes the transcript.
+- **Phase 3:** concepts and canonicalization only. No relation extraction and no co-occurrence edges.
+- **Phase 4:** recall cards only, no MCQ.
+- **Process:** at most one fix-and-verify loop per phase, then log what's unresolved and move on. `code-reviewer` runs only for Phases 1 and 5 and the 9A audit. The verifier checks every phase. No push until Phase 6.
+
+## Approvals queued for James
+_Approve these in one pass. Unblocked work continues meanwhile._
+- [ ] G1.3: one real password login and one magic-link login at http://localhost:5173 (requested when the login page works against the real backend)
 
 ## Open questions for James
-_None open._ Resolved 2026-11-19 by James:
+_None open._ Resolved 2026-11-19 by James (Phase 1):
+- Settings keeps the one-click "Use this device's timezone" link as built. It does not silently overwrite the saved zone.
+- The Settings "Goal" field is deferred along with Phase 8.
+- `trail-dev` is in **West US**, not East US as G1.1 asked. That's acceptable for dev. The local DB stays Docker, and the pooler strings wait until Phase 6.
+
+Phase 1 design defaults (orchestrator, logged for visibility):
+- The test-mode JWT key is a git-ignored file at `backend/.test-keys/jwt_test_rsa.pem`, so the mint script and a separately started test-mode API share it. SECURITY §2 says "generated in conftest"; conftest still injects its own in-memory key.
+- `DELETE /me`: the DB delete commits first, then the Supabase Admin delete runs. If the Admin call fails, the API returns 502 `account_delete_incomplete`. A retry is idempotent, because JIT provisioning re-creates the row and the delete runs again.
+- `FakeLLMProvider`/`FakeEmbeddingProvider` are minimal test stubs in Phase 1. The real fakes come with Phases 2 and 3.
+
+Earlier, resolved 2026-11-19 by James (Phase 0):
 - `tsc -b` (every tsconfig has `noEmit`) satisfies the `tsc --noEmit` wording in CLAUDE.md §6 / BUILD_PLAN; `make lint` and CI run `npm run typecheck`.
 - API security headers (SECURITY §5: HSTS, nosniff, Referrer-Policy, X-Frame-Options) are added in **Phase 9A**.
 
