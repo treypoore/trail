@@ -1,0 +1,45 @@
+# Secrets (never commit). .env.example IS committed.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+playwright-report/
+test-results/
+frontend/blob-report/
+
+# Evals (keep the summary)
+evals/reports/*
+!evals/reports/summary.md
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Claude Code personal settings
+.claude/settings.local.json
+
+# Amplify Gen 2 / Lambda build output
+.amplify/
+amplify_outputs*.json
+frontend/src/amplify_outputs.json
+cdk.out/
+.build/
+*.zip
