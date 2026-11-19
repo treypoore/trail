@@ -5,6 +5,7 @@ import { NotFoundPage } from '@/components/NotFoundPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 import { LibraryPage } from '@/features/library/LibraryPage'
+import { SourceDetailPage } from '@/features/library/SourceDetailPage'
 import { MapPage } from '@/features/map/MapPage'
 import { ReportsPage } from '@/features/reports/ReportsPage'
 import { ReviewPage } from '@/features/review/ReviewPage'
@@ -24,6 +25,7 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <TodayPage /> },
       { path: 'library', element: <LibraryPage /> },
+      { path: 'library/:id', element: <SourceDetailPage /> },
       { path: 'review', element: <ReviewPage /> },
       { path: 'tutor', element: <TutorPage /> },
       { path: 'map', element: <MapPage /> },

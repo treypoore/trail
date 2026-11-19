@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { fakeAuth, makeSession, setSession } from './mocks/supabase'
-import { jsonResponse, mockFetch, renderApp } from './test-utils'
+import { jsonResponse, mockFetch, OK_ANY, renderApp } from './test-utils'
 
 describe('RequireAuth', () => {
   it('shows a loading state while the session resolves', async () => {
@@ -49,7 +49,7 @@ describe('RequireAuth', () => {
 
 describe('Sign out', () => {
   it('signs out from the app shell and lands on /login', async () => {
-    mockFetch().mockResolvedValue(jsonResponse({ status: 'ok' }))
+    mockFetch().mockImplementation(async () => jsonResponse(OK_ANY))
     const user = userEvent.setup()
     const { router } = renderApp('/')
 
@@ -63,7 +63,7 @@ describe('Sign out', () => {
   })
 
   it('still signs out locally when the global sign-out call fails', async () => {
-    mockFetch().mockResolvedValue(jsonResponse({ status: 'ok' }))
+    mockFetch().mockImplementation(async () => jsonResponse(OK_ANY))
     fakeAuth.signOut.mockImplementationOnce(async () => ({ error: new Error('offline') }))
     const user = userEvent.setup()
     const { router } = renderApp('/')

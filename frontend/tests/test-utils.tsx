@@ -54,3 +54,41 @@ export function callInfo(call: Parameters<typeof fetch>) {
     body: init?.body,
   }
 }
+
+export interface RouteRequest {
+  url: URL
+  method: string
+  body: unknown
+}
+export type RouteHandler = (req: RouteRequest) => Response | Promise<Response>
+
+/**
+ * Stubs global fetch with a tiny router keyed by `"METHOD /path"` (query string ignored; read it
+ * from `req.url`). Unmatched requests get a 404 error envelope. Returns the fetch mock.
+ */
+export function routeFetch(routes: Record<string, RouteHandler>) {
+  const fetchMock = mockFetch()
+  fetchMock.mockImplementation(async (input, init) => {
+    const url = new URL(String(input), 'http://localhost')
+    const method = init?.method ?? 'GET'
+    const handler = routes[`${method} ${url.pathname}`]
+    const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined
+    if (!handler) {
+      return jsonResponse({ error: { code: 'not_found', message: 'Not found' } }, 404)
+    }
+    return handler({ url, method, body })
+  })
+  return fetchMock
+}
+
+/** Requests the mock received, as `{method, url, body}`. */
+export function requestsOf(fetchMock: ReturnType<typeof mockFetch>) {
+  return fetchMock.mock.calls.map(([input, init]) => ({
+    method: init?.method ?? 'GET',
+    url: new URL(String(input), 'http://localhost'),
+    body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
+  }))
+}
+
+/** A body that satisfies both `/healthz` and an empty `GET /sources` page. */
+export const OK_ANY = { status: 'ok', items: [], next_cursor: null }

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import { NAV_ITEMS, isNavItemActive } from '@/components/nav'
 
-import { jsonResponse, mockFetch, renderApp } from './test-utils'
+import { jsonResponse, mockFetch, OK_ANY, renderApp } from './test-utils'
 
 const LABELS = ['Today', 'Library', 'Review', 'Tutor', 'Map', 'Reports', 'Settings']
 
@@ -25,7 +25,7 @@ describe('isNavItemActive', () => {
 
 describe('AppShell', () => {
   it('lists every section in the desktop sidebar', async () => {
-    mockFetch().mockResolvedValue(jsonResponse({ status: 'ok' }))
+    mockFetch().mockImplementation(async () => jsonResponse(OK_ANY))
     renderApp('/')
 
     const [sidebar] = await screen.findAllByRole('navigation', { name: 'Primary' })
@@ -35,7 +35,7 @@ describe('AppShell', () => {
   })
 
   it('marks the current section with aria-current and navigates', async () => {
-    mockFetch().mockResolvedValue(jsonResponse({ status: 'ok' }))
+    mockFetch().mockImplementation(async () => jsonResponse(OK_ANY))
     const user = userEvent.setup()
     const { router } = renderApp('/')
 
@@ -56,7 +56,7 @@ describe('AppShell', () => {
   })
 
   it('puts Map, Reports and Settings under More on mobile', async () => {
-    mockFetch().mockResolvedValue(jsonResponse({ status: 'ok' }))
+    mockFetch().mockImplementation(async () => jsonResponse(OK_ANY))
     const user = userEvent.setup()
     const { router } = renderApp('/')
 
@@ -72,7 +72,7 @@ describe('AppShell', () => {
   })
 
   it('shows a not-found page for unknown routes', async () => {
-    mockFetch().mockResolvedValue(jsonResponse({ status: 'ok' }))
+    mockFetch().mockImplementation(async () => jsonResponse(OK_ANY))
     renderApp('/nope')
     expect(await screen.findByText('Page not found')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to Today' })).toHaveAttribute('href', '/')

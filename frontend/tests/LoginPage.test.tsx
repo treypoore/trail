@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { MESSAGES } from '@/features/auth/authErrors'
 
 import { fakeAuth, makeSession } from './mocks/supabase'
-import { jsonResponse, mockFetch, renderApp } from './test-utils'
+import { jsonResponse, mockFetch, OK_ANY, renderApp } from './test-utils'
 
 async function fillPassword(email = 'ada@example.com', password = 'correct horse') {
   const user = userEvent.setup()
@@ -17,7 +17,7 @@ async function fillPassword(email = 'ada@example.com', password = 'correct horse
 
 describe('LoginPage', () => {
   it('signs in with email + password and lands on Today', async () => {
-    mockFetch().mockResolvedValue(jsonResponse({ status: 'ok' }))
+    mockFetch().mockImplementation(async () => jsonResponse(OK_ANY))
     const { router } = renderApp('/login', { session: null })
 
     const user = await fillPassword()
@@ -157,7 +157,7 @@ describe('LoginPage', () => {
   })
 
   it('redirects an already signed-in visitor to Today', async () => {
-    mockFetch().mockResolvedValue(jsonResponse({ status: 'ok' }))
+    mockFetch().mockImplementation(async () => jsonResponse(OK_ANY))
     const { router } = renderApp('/login', { session: makeSession() })
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument()
