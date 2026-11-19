@@ -8,14 +8,28 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from trail.config import Settings
+import trail.main
+import trail.worker.local
+from trail.config import Settings, get_settings
 from trail.main import create_app
+
+
+def _test_settings() -> Settings:
+    # _env_file=None: never depend on (or read) a developer's repo-root .env in tests.
+    return Settings(_env_file=None, env="test", cors_origins="http://localhost:5173")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_env_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Any code path that falls back to get_settings() gets .env-free test settings."""
+    get_settings.cache_clear()
+    monkeypatch.setattr(trail.main, "get_settings", _test_settings)
+    monkeypatch.setattr(trail.worker.local, "get_settings", _test_settings)
 
 
 @pytest.fixture
 def settings() -> Settings:
-    # _env_file=None: never depend on (or read) a developer's repo-root .env in tests.
-    return Settings(_env_file=None, env="test", cors_origins="http://localhost:5173")
+    return _test_settings()
 
 
 @pytest.fixture

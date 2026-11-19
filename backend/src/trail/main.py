@@ -1,4 +1,8 @@
-"""FastAPI app factory."""
+"""FastAPI app factory.
+
+There is deliberately no module-level ``app``: importing this module must not read settings or
+the repo-root .env. Run with ``uvicorn --factory trail.main:create_app``.
+"""
 
 from __future__ import annotations
 
@@ -9,7 +13,7 @@ from trail.api.routes import health
 from trail.config import Settings, get_settings
 from trail.errors import register_exception_handlers
 from trail.logging import configure_logging, get_logger
-from trail.middleware import REQUEST_ID_HEADER, RequestIdMiddleware
+from trail.middleware import REQUEST_ID_HEADER, RequestIdMiddleware, UnhandledErrorMiddleware
 
 
 class UnsafeConfigError(RuntimeError):
@@ -40,14 +44,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(app)
 
-    # Middleware order: the last added is outermost. RequestId wraps CORS so every response,
-    # including CORS preflights, carries X-Request-ID.
+    # Middleware: the last added is outermost, so requests flow
+    # RequestId -> CORS -> UnhandledError -> app. RequestId outermost means every response
+    # (preflights and 500s included) carries X-Request-ID; UnhandledError inside CORS means a 500
+    # still carries CORS headers. CORS per SECURITY §5: explicit origins, no credentials (the
+    # Bearer token is a header, not a cookie).
+    app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", REQUEST_ID_HEADER],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", REQUEST_ID_HEADER],
         expose_headers=[REQUEST_ID_HEADER],
     )
     app.add_middleware(RequestIdMiddleware)
@@ -56,6 +64,3 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     get_logger("trail.startup").info("app_created", env=settings.env)
     return app
-
-
-app = create_app()

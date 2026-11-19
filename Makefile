@@ -31,7 +31,7 @@ help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 setup: ## Install backend (uv) and frontend (npm) deps, start Docker Postgres
-	cd $(BACKEND) && uv sync
+	cd $(BACKEND) && uv sync --locked
 	cd $(FRONTEND) && npm ci
 	$(MAKE) db-up
 
@@ -61,7 +61,7 @@ e2e: ## Playwright golden-path tests against the local stack
 	else \
 	  echo "e2e: starting the API on :$(API_PORT) for this run"; \
 	  cd $(BACKEND); \
-	  $(PY_RUN) uvicorn trail.main:app --host $(API_HOST) --port $(API_PORT) --log-level warning & \
+	  $(PY_RUN) uvicorn --factory trail.main:create_app --host $(API_HOST) --port $(API_PORT) --log-level warning & \
 	  api_pid=$$!; \
 	  trap 'kill $$api_pid 2>/dev/null || true; wait $$api_pid 2>/dev/null || true' EXIT; \
 	  for _ in $$(seq 1 60); do \
@@ -82,10 +82,10 @@ format: ## ruff format + prettier
 	cd $(FRONTEND) && npm run format
 
 migrate: ## alembic upgrade head (DATABASE_URL from .env)
-	@echo "make migrate: not implemented until Phase 1 (Alembic setup)."
+	@echo "make migrate: not implemented until Phase 1 (Alembic setup)." >&2; exit 1
 
 migration: ## alembic revision --autogenerate (usage: make migration m="msg")
-	@echo "make migration: not implemented until Phase 1 (Alembic setup)."
+	@echo "make migration: not implemented until Phase 1 (Alembic setup)." >&2; exit 1
 
 # Costs real money (Anthropic + OpenAI calls). Guarded: requires CONFIRM=1. Optional ONLY=<suite>.
 eval: ## Run docs/EVALS.md suites against real APIs (costs money; needs CONFIRM=1)
@@ -93,10 +93,10 @@ eval: ## Run docs/EVALS.md suites against real APIs (costs money; needs CONFIRM=
 	@if [ "$${CONFIRM:-}" != "1" ]; then \
 	  echo "Refusing to run without CONFIRM=1 (e.g. make eval CONFIRM=1 ONLY=ingest)."; exit 1; \
 	fi
-	@echo "make eval: not implemented until Phase 3 (first eval suite)."
+	@echo "make eval: not implemented until Phase 3 (first eval suite)." >&2; exit 1
 
 seed: ## Load evals/fixtures as a demo user's sources (local only)
-	@echo "make seed: not implemented until Phase 2 (sources and ingestion pipeline)."
+	@echo "make seed: not implemented until Phase 2 (sources and ingestion pipeline)." >&2; exit 1
 
 lambda-bundle: ## Build the Lambda package into .build/lambda and print its unzipped size (< 200 MB)
-	@echo "make lambda-bundle: not implemented until Phase 6 (deploy R1 to Amplify)."
+	@echo "make lambda-bundle: not implemented until Phase 6 (deploy R1 to Amplify)." >&2; exit 1

@@ -6,7 +6,7 @@ Trail is a personal learning app for self-learners and career-switchers who cons
 
 ## Quickstart
 
-Prerequisites: Docker Desktop (running), Node 20+, Python 3.12 and [`uv`](https://docs.astral.sh/uv/).
+Prerequisites: Docker Desktop (running), Node 22+, Python 3.12 and [`uv`](https://docs.astral.sh/uv/).
 
 ```bash
 cp .env.example .env   # then fill in your keys (never commit .env)

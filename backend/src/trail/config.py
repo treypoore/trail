@@ -12,7 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/src/trail/config.py -> parents[3] is the repo root.
@@ -35,9 +35,16 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
 
     # --- Database ---
-    database_url: str = "postgresql+asyncpg://trail:trail@localhost:54329/trail"
-    database_url_worker: str = "postgresql+asyncpg://trail:trail@localhost:54329/trail"
-    test_database_url: str = "postgresql+asyncpg://trail:trail@localhost:54329/trail_test"
+    # DB URLs embed passwords: repr=False keeps them out of repr(settings) and so out of logs and
+    # tracebacks, while callers still get a plain str for SQLAlchemy.
+    database_url: str = Field(
+        default="postgresql+asyncpg://trail:trail@localhost:54329/trail", repr=False
+    )
+    # Empty = unset: the worker falls back to DATABASE_URL (see worker_database_url).
+    database_url_worker: str = Field(default="", repr=False)
+    test_database_url: str = Field(
+        default="postgresql+asyncpg://trail:trail@localhost:54329/trail_test", repr=False
+    )
 
     # --- Supabase (Auth) ---
     supabase_url: str = "https://YOUR-PROJECT-REF.supabase.co"

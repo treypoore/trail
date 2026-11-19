@@ -68,3 +68,58 @@ class RequestIdMiddleware:
                 duration_ms=round((time.perf_counter() - start) * 1000, 1),
             )
             structlog.contextvars.clear_contextvars()
+
+
+INTERNAL_ERROR_BODY = (
+    b'{"error":{"code":"internal_error","message":"An unexpected error occurred."}}'
+)
+
+
+class UnhandledErrorMiddleware:
+    """Turn any uncaught exception into the 500 error envelope.
+
+    Sits inside CORSMiddleware (and RequestIdMiddleware), so the 500 still carries CORS headers
+    and X-Request-ID; Starlette's own Exception handler would run in ServerErrorMiddleware,
+    outside CORS, where browsers then see an opaque network error. The traceback is logged here
+    exactly once and never sent to the client.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        response_started = False
+
+        async def tracking_send(message: Message) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracking_send)
+        except Exception as exc:
+            log.exception(
+                "unhandled_exception",
+                path=scope.get("path"),
+                exc_type=type(exc).__name__,
+                response_started=response_started,
+            )
+            if response_started:
+                # Too late for an envelope; the server closes the incomplete response.
+                return
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 500,
+                    "headers": [
+                        (b"content-type", b"application/json"),
+                        (b"content-length", str(len(INTERNAL_ERROR_BODY)).encode("latin-1")),
+                    ],
+                }
+            )
+            await send({"type": "http.response.body", "body": INTERNAL_ERROR_BODY})

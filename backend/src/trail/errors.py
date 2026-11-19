@@ -1,13 +1,13 @@
 """Error envelope: every error response is ``{"error": {"code": ..., "message": ...}}``.
 
 Stack traces and provider error bodies are logged server-side and never sent to the client.
+Uncaught exceptions become the 500 envelope in ``trail.middleware.UnhandledErrorMiddleware``.
 """
 
 from __future__ import annotations
 
 from http import HTTPStatus
 
-import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -15,8 +15,6 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from trail.middleware import REQUEST_ID_HEADER
-
-log = structlog.stdlib.get_logger("trail.errors")
 
 _STATUS_CODES: dict[int, str] = {
     400: "bad_request",
@@ -107,13 +105,9 @@ async def _validation_exception_handler(request: Request, exc: Exception) -> JSO
     return error_response(request, 422, "validation_error", message)
 
 
-async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    log.exception("unhandled_exception", path=request.url.path, exc_type=type(exc).__name__)
-    return error_response(request, 500, "internal_error", "An unexpected error occurred.")
-
-
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, _app_error_handler)
     app.add_exception_handler(StarletteHTTPException, _http_exception_handler)
     app.add_exception_handler(RequestValidationError, _validation_exception_handler)
-    app.add_exception_handler(Exception, _unhandled_exception_handler)
+    # Uncaught exceptions are handled by middleware.UnhandledErrorMiddleware (inside CORS), not
+    # by an Exception handler here, which Starlette would run outside CORS and log twice.

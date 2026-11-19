@@ -49,6 +49,39 @@ def test_worker_database_url_falls_back() -> None:
     assert s.worker_database_url == "postgresql+asyncpg://a/b"
 
 
+def test_worker_database_url_falls_back_when_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DATABASE_URL_WORKER", raising=False)
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@pooler.example:6543/postgres")
+    s = Settings(_env_file=None)
+    assert s.database_url_worker == ""
+    assert s.worker_database_url == "postgresql+asyncpg://u:p@pooler.example:6543/postgres"
+
+
+def test_worker_database_url_prefers_explicit_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://a/main")
+    monkeypatch.setenv("DATABASE_URL_WORKER", "postgresql+asyncpg://a/worker")
+    assert Settings(_env_file=None).worker_database_url == "postgresql+asyncpg://a/worker"
+
+
+def test_secrets_and_db_urls_hidden_from_repr() -> None:
+    s = Settings(
+        _env_file=None,
+        database_url="postgresql+asyncpg://u:dbpass-1@h/db",
+        database_url_worker="postgresql+asyncpg://u:dbpass-2@h/db",
+        test_database_url="postgresql+asyncpg://u:dbpass-3@h/db",
+        anthropic_api_key="sk-ant-secret",
+    )
+    text = repr(s) + str(s)
+    for secret in ("dbpass-1", "dbpass-2", "dbpass-3", "sk-ant-secret"):
+        assert secret not in text
+
+
+def test_importing_main_builds_no_app_or_settings() -> None:
+    import trail.main
+
+    assert not hasattr(trail.main, "app"), "use uvicorn --factory trail.main:create_app"
+
+
 def test_env_file_resolves_to_repo_root() -> None:
     assert ENV_FILE == REPO_ROOT / ".env"
     assert (REPO_ROOT / ".env.example").is_file()
