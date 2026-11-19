@@ -4,8 +4,8 @@ The agents update this file at the end of every phase and whenever they get bloc
 
 ## Current status
 - **Mode:** DEADLINE MODE (James, 2026-11-19). 5.3, 5.4 and 6.2 are due 2026-11-19 22:00. Run order: 1 → 2 → 3 → 4 → 5 → 6 → 9A. Phases 7, 8, 9 and 10 are deferred to v1.1.
-- **Current phase:** Phase 2 ✅ verified. Next: Phase 3 (concepts and canonicalization; relations cut)
-- **Last verified:** Phase 2 on 2026-11-19 (verifier: AC2.1–AC2.7 PASS at 4944d0b). Before that, Phase 1 on 2026-11-19 (verifier: AC1.1, 1.2, 1.3, 1.5 PASS and AC1.4 Playwright PASS at 4ceeb4d; the G1.3 manual login is pending)
+- **Current phase:** Phase 3 ✅ verified. Next: Phase 4 (cards and FSRS review; recall cards only)
+- **Last verified:** Phase 3 on 2026-11-19 (verifier: AC3.1–AC3.5 PASS at 7de44fb). Before that, Phase 2 (AC2.1–AC2.7 PASS at 4944d0b) and Phase 1 on 2026-11-19 (verifier: AC1.1, 1.2, 1.3, 1.5 PASS and AC1.4 Playwright PASS at 4ceeb4d; the G1.3 manual login is pending)
 - **Live URLs:** web: n/a · API: n/a
 - **Release:** R1 ☐ local · ☐ deployed  |  R2 ☐ local · ☐ deployed
 
@@ -15,7 +15,7 @@ The agents update this file at the end of every phase and whenever they get bloc
 | 0 Foundation | ✅ | 2026-11-19 | `phase-0` | 48 backend + 22 frontend tests, 10 E2E; Tailwind v4 (no tailwind.config.ts); `tsc -b` type-check |
 | 1 Data + auth | ✅ (password login verified at G1.3; magic link = BUG-001, 9A) | 2026-11-19 | `phase-1` | 197 backend + 64 frontend tests, 22 E2E (2 viewports); migrations 0001–0002; RLS on all 18 app relations |
 | 2 Ingestion | ✅ | 2026-11-19 | `phase-2` | 468 backend + 126 frontend tests, 30 E2E; migration 0003; `make seed` cut; YouTube always needs_input |
-| 3 Concepts | ☐ | | | |
+| 3 Concepts | ✅ | 2026-11-19 | `phase-3` | 525 backend + 140 frontend tests, 32 E2E; E6 90/86/100%, E8 0 fails; relations cut; E7 recall 67% (soft) |
 | 4 Review (FSRS) | ☐ | | | |
 | 5 Tutor | ☐ | | | |
 | 6 Deploy R1 | ☐ (runs after 5 in deadline mode) | | | |
@@ -103,6 +103,7 @@ Earlier, resolved 2026-11-19 by James (Phase 0):
 - The Phase 6 note stands: `FETCH_BOT_URL` must be set to the app's domain, and the unused `youtube-transcript-api` dependency can be dropped.
 
 ## Phase 3 follow-ups
+- **Eval-hygiene finding (verifier, 2026-11-19): fixture terms appear in two prompt files.** `canonicalize/v1.md` line 5 uses "Spaced repetition" / "Spaced retrieval practice" and "Compound interest" / "Simple interest" as example pairs, and `concept_extract/v1.md` (no longer used) uses "Spaced repetition" and "Compound interest". Those are gold concepts in the fixtures. In canonicalize they appear as "different" examples, not as expected outputs, but it still means the adjudication prompt has seen test vocabulary, so the E7 numbers are not a clean measure of generalization. `concept_extract/v2.md`, which drives E6, is clean. **Planned fix (9A, with a re-run of the ingest eval, pennies):** add `canonicalize/v2.md` with unrelated examples. Until then, E7 should be read as indicative only.
 - **E7 merge recall 67% vs 75% (soft).** Two optional pairs did not merge: "Spacing effect"/"Spacing" (embedding similarity under 0.90, adjudication said different or wasn't reached) and a matcher artifact where "Spaced retrieval practice" counts as a match for "Spaced repetition" (the fixture lists those as `must_not_merge`, so not merging is correct). The required "Desirable difficulty" pair merged, with 0 false merges. The v1 run scored 100%, so part of this is run-to-run variation. Planned fix: have the E7 matcher prefer exact or alias matches and strip trailing parentheticals, and inspect the Spacing adjudication. Not blocking.
 - **E6 naming-format misses:** "Massed practice (cramming)" and "Feedback after retrieval" don't match the bare expected names. A matcher issue; ideas were extracted.
 - `ConceptExtraction.concepts` cap is 15 (AI_SPEC §3 said 12), matching the v2 prompt.

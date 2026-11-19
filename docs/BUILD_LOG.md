@@ -128,3 +128,18 @@ Use the same structure every time:
 - Real-embedding smoke test (James-approved): 1 chunk, 1536-d, provider `openai`, 361 tokens, $0.000007.
 - Eval results: n/a (no eval suite until Phase 3).
 - Scope cuts / deviations: no YouTube fetch (deadline mode); `make seed` cut; the SQS queue is a skeleton for Phase 6; a killed worker's job resumes after the 60–90 s lease, not instantly.
+
+## Phase 3: Concepts and canonicalization  (2026-11-19)
+- Agent wall-clock: 0:21 build (02:30 → 02:44), verifier finished by ~02:50. Wall-clock to be refined from the git log  |  James's hands-on time: 0 (evals pre-approved up to $3)
+- Prompts that drove the work:
+  1. Fixed interfaces up front (provider protocol, `call_structured`, repository signatures, API shapes). Three builders ran in parallel (ai, backend, frontend) on disjoint directories, with the ai-engineer on its own throwaway DB so it never clashed with trail_test.
+  2. Eval-driven fix: after the first real run showed E6 at 60% and 67%, the ai-engineer was told to write `concept_extract/v2` with generic coverage rules and not to mention any fixture content, so passing wouldn't be tuning to the test.
+- Subagents used: Plan, ai-engineer (adapter, guards, prompts, pipeline, eval runner, v2), backend-engineer (repositories, concepts API, userinfo fix), frontend-engineer (chips, drawer, /concepts page, E2E), verifier. `code-reviewer` skipped by the deadline-mode rule.
+- What broke and how it was fixed:
+  - E6 recall 60% / 86% / 67% with v1 → the "prefer fewer, better concepts" wording suppressed named methods and defined terms → `concept_extract/v2` (cap 15) → 90% / 86% / 100%.
+  - Two normalizers existed (the service and the pipeline) → one shared `normalize_concept_name` with a parity test. This changed one behavior: hyphens are now kept ("SM-2" stays "sm-2").
+  - Forced tool calls return 400 on claude-sonnet-5-5 → native JSON-schema structured output (DECISIONS D19).
+  - The backend engineer ran `ruff format` over the whole backend while the ai-engineer was mid-edit → the ai-engineer re-checked its files; no loss.
+- Verification evidence: AC3.1 fake-provider pipeline stores concepts and mentions, 0 edges, and drops an injected concept whose quote isn't in its chunk; AC3.2 E6 90/86/100%, 0 false merges, "Desirable difficulty" merged, E8 0 failures; AC3.3 merge moves mentions/cards/edges and logs a correction, and a user-edited definition is never overwritten; AC3.4 a deleted source's orphan concepts become deleted, shared ones survive; AC3.5 isolation tests pass; 32 E2E including the concepts flow.
+- Eval results: E6 90/86/100%, E7 recall 67% (soft miss) with 0 false merges, E8 0 failures (hard gate pass), E10 8.5 s, E11 ~$0.001 per fixture ingest. Spend ~$0.006.
+- Scope cuts / deviations: relations and co-occurrence edges cut; concepts cap 15 instead of 12; structured output not via a forced tool; **canonicalize/v1 contains fixture vocabulary (fix planned in 9A, see PROGRESS)**; the Library row concept count was not built.
