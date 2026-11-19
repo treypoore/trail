@@ -20,7 +20,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from trail.db.models import Chunk, Concept, Source, SourceKind, SourceStatus
+from trail.db.models import Card, CardType, Chunk, Concept, Source, SourceKind, SourceStatus
 
 # seed(session, owner_user_id) -> path params for a resource owned by that user
 Seeder = Callable[[AsyncSession, uuid.UUID], Awaitable[dict[str, str]]]
@@ -118,7 +118,29 @@ async def seed_concept_for_list(session: AsyncSession, owner: uuid.UUID) -> dict
     return {"id": (await seed_concept(session, owner))["concept_id"]}
 
 
+async def seed_card(session: AsyncSession, owner: uuid.UUID) -> dict[str, str]:
+    ids = await seed_chunk(session, owner)
+    card = Card(
+        user_id=owner,
+        source_id=uuid.UUID(ids["source_id"]),
+        chunk_id=uuid.UUID(ids["chunk_id"]),
+        type=CardType.RECALL,
+        prompt="What beats cramming?",
+        answer="Spacing.",
+        evidence_quote="Spacing beats cramming.",
+        prompt_version="card_gen/v1",
+    )
+    session.add(card)
+    await session.flush()
+    return {"card_id": str(card.id)}
+
+
+async def seed_card_for_list(session: AsyncSession, owner: uuid.UUID) -> dict[str, str]:
+    return {"id": (await seed_card(session, owner))["card_id"]}
+
+
 SOURCE = "/api/v1/sources/{source_id}"
+CARD = "/api/v1/cards/{card_id}"
 CONCEPT = "/api/v1/concepts/{concept_id}"
 
 ID_ROUTES: list[IdRoute] = [
@@ -131,18 +153,23 @@ ID_ROUTES: list[IdRoute] = [
     IdRoute("PATCH", CONCEPT, seed_concept, json={"name": "B was here"}),
     IdRoute("DELETE", CONCEPT, seed_concept),
     # The cross-tenant into_id case is in test_concepts_api.py.
+    IdRoute("POST", "/api/v1/review/{card_id}", seed_card, json={"rating": 3, "duration_ms": 900}),
+    IdRoute("PATCH", CARD, seed_card, json={"front": "B was here"}),
+    IdRoute("DELETE", CARD, seed_card),
     IdRoute("POST", CONCEPT + "/merge", seed_concept, json={"into_id": str(uuid.uuid4())}),
 ]
 
 LIST_ROUTES: list[ListRoute] = [
     ListRoute("GET", "/api/v1/sources", seed_source_for_list),
     ListRoute("GET", "/api/v1/concepts", seed_concept_for_list),
+    ListRoute("GET", "/api/v1/review/queue", seed_card_for_list),
 ]
 
 SELF_ROUTES: set[tuple[str, str]] = {
     ("GET", "/api/v1/me"),
     ("PATCH", "/api/v1/me"),
     ("GET", "/api/v1/me/export"),
+    ("GET", "/api/v1/review/stats"),  # caller-only aggregates; see test_review_api.py
     ("DELETE", "/api/v1/me"),
     ("POST", "/api/v1/sources"),  # creates for the caller only; see test_sources_api.py
 }

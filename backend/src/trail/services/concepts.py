@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from trail.ai.guards import normalize_concept_name
 from trail.api.schemas.concepts import (
+    ConceptCard,
     ConceptDetail,
     ConceptPatch,
     ConceptSummary,
@@ -23,9 +24,11 @@ from trail.api.schemas.concepts import (
     MentionOut,
 )
 from trail.db.models import Concept
+from trail.db.repositories.cards import CardRepository
 from trail.db.repositories.concepts import ConceptCounts, ConceptRepository
 from trail.db.repositories.corrections import CorrectionRepository
 from trail.errors import AppError, NotFoundError
+from trail.srs.mastery import Mastery, card_state_label, compute_mastery
 
 CONCEPT_NOT_FOUND = "Concept not found"
 
@@ -33,13 +36,13 @@ CONCEPT_NOT_FOUND = "Concept not found"
 normalize_name = normalize_concept_name  # one normalizer for pipeline and edits (AI_SPEC §4)
 
 
-def _summary(concept: Concept, counts: ConceptCounts) -> ConceptSummary:
+def _summary(concept: Concept, counts: ConceptCounts, mastery: Mastery) -> ConceptSummary:
     return ConceptSummary(
         id=concept.id,
         name=concept.name,
         definition=concept.definition,
         importance=concept.importance,
-        mastery="not_started",  # stub until Phase 4 (FSRS state)
+        mastery=mastery,
         source_count=counts.source_count,
         mention_count=counts.mention_count,
         user_edited=concept.user_edited,
@@ -90,7 +93,9 @@ async def list_concepts(
         q=(q or "").strip() or None,
         sort="recent" if sort == "recent" else "importance",  # mastery: importance for now
     )
-    items = [_summary(c, n) for c, n in rows[:limit]]
+    page = rows[:limit]
+    states = await CardRepository(session).state_rows_for_concepts(user_id, [c.id for c, _ in page])
+    items = [_summary(c, n, compute_mastery(states.get(c.id, []))) for c, n in page]
     next_cursor = _encode_cursor(offset + limit) if len(rows) > limit else None
     return items, next_cursor
 
@@ -106,8 +111,11 @@ async def _detail(session: AsyncSession, user_id: uuid.UUID, concept: Concept) -
             definition_chunk = DefinitionChunk(
                 source_id=found[0], source_title=found[1], chunk_id=concept.definition_chunk_id
             )
+    card_repo = CardRepository(session)
+    states = await card_repo.state_rows_for_concepts(user_id, [concept.id])
+    concept_cards = await card_repo.for_concept(user_id, concept.id)
     return ConceptDetail(
-        **_summary(concept, counts).model_dump(),
+        **_summary(concept, counts, compute_mastery(states.get(concept.id, []))).model_dump(),
         definition_chunk=definition_chunk,
         mentions=[
             MentionOut(
@@ -119,7 +127,12 @@ async def _detail(session: AsyncSession, user_id: uuid.UUID, concept: Concept) -
             for m in mentions
         ],
         related=[],
-        cards=[],
+        cards=[
+            ConceptCard(
+                id=c.id, front=c.prompt, due=c.due, state=card_state_label(c.fsrs_state, c.is_new)
+            )
+            for c in concept_cards
+        ],
         status=concept.status,
     )
 

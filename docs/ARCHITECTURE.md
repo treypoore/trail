@@ -424,11 +424,11 @@ Errors always use the envelope `{"error":{"code":"not_found","message":"..."}}`.
 | `POST /concepts/{id}/merge` | `{into_id}` | Moves mentions, cards and edges, marks `merged`, logs a correction. |
 | `DELETE /concepts/{id}` | Soft delete | Cards keep existing with `concept_id` null. |
 | `GET /map` | Graph | `?goal_only=&source_id=&min_importance=` returns `{nodes:[{id,name,importance,mastery,source_count,on_goal}], edges:[{id,from,to,relation,origin,weight}]}`, capped at 300 nodes by importance. |
-| `GET /review/queue` | Next cards | `?limit=20&concept_id=&source_id=`. Due review cards first (oldest due), then new cards up to the remaining daily new-card allowance. Each card includes the interval preview for all 4 ratings. |
-| `POST /review/{card_id}` | Submit rating | `{rating:1-4, duration_ms, mcq_selected?}` returns `{due, interval_text, card}`. Idempotency key header `Idempotency-Key` prevents double submits. |
-| `GET /review/stats` | Dashboard numbers | Due today, new available, reviews 7d, recall rate 7d, streak. |
-| `PATCH /cards/{id}` | Edit prompt/answer/options, suspend/unsuspend | Logs a correction. |
-| `DELETE /cards/{id}` | Soft delete | |
+| `GET /review/queue` | Next cards | `?limit=20&concept_id=&source_id=`. Due review cards first (oldest due), then new cards up to the remaining daily new-card allowance (limit minus cards first reviewed today in `users.timezone`). Suspended and deleted cards are excluded. Returns `{items:[{card, preview:{again,hard,good,easy}}], next_due}`; `card` = `{id,type,front,back,explanation,evidence_quote,source_id,source_title,chunk_id,concept_id,concept_name,status,user_edited,state(new|learning|review|relearning),due}`; each preview entry is `{due, interval_text}` (e.g. "10 min", "3 d", "2 mo"). `next_due` is the earliest due of reviewed active cards (empty-state copy). |
+| `POST /review/{card_id}` | Submit rating | Body `{rating:1-4, duration_ms?}` (`mcq_selected` is accepted and ignored; MCQ is out of scope). Header `Idempotency-Key` (optional, 1-200 chars): a repeated key creates one review row and returns the same result; the same key on another card is 409. Returns `{due, interval_text, card}`. 409 if the card is suspended; 404 if deleted or foreign. |
+| `GET /review/stats` | Dashboard numbers | `{due_today, new_available, reviews_7d, recall_rate_7d (null if none), streak, streak_days:[7 bools, oldest first, today last]}`. `due_today` counts reviewed cards due now or earlier; days are local days in `users.timezone`; the streak holds until the local day ends. |
+| `PATCH /cards/{id}` | Edit front/back/explanation, suspend/unsuspend | Body any of `{front, back, explanation, status: "active"|"suspended"}` (unknown fields 422; the evidence quote is never editable). Returns the card. Content edits set `user_edited` and log a `card/edit` correction; status changes log `suspend`/`unsuspend`. |
+| `DELETE /cards/{id}` | Soft delete | 204; sets `status=deleted` and logs a `card/delete` correction. |
 | `POST /tutor/threads` | New thread | `{scope}`. |
 | `GET /tutor/threads`, `GET /tutor/threads/{id}` | List / messages | |
 | `POST /tutor/threads/{id}/messages` | Ask | `{question}` (max 1,000 chars). Returns the assistant message with `segments`, `grounded`, `citations`. Rate-limited. Synchronous. |

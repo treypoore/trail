@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from typing import Literal, Self
 
@@ -39,11 +40,18 @@ class MentionOut(BaseModel):
     evidence_quote: str
 
 
+class ConceptCard(BaseModel):
+    id: uuid.UUID
+    front: str
+    due: dt.datetime
+    state: Literal["new", "learning", "review", "relearning"]
+
+
 class ConceptDetail(ConceptSummary):
     definition_chunk: DefinitionChunk | None
     mentions: list[MentionOut]
     related: list[ConceptSummary] = Field(default_factory=list)
-    cards: list[dict[str, object]] = Field(default_factory=list)
+    cards: list[ConceptCard] = Field(default_factory=list)
     status: ConceptStatus
 
 

@@ -59,6 +59,8 @@ NAMED_INDEXES = {
     "ix_cards_chunk_id",
     "ix_concept_mentions_chunk_id",
     "ix_concepts_definition_chunk_id",
+    # 0004: review idempotency
+    "reviews_idempotency",
 }
 
 
@@ -180,4 +182,4 @@ async def test_downgrade_base_then_upgrade_head(migrated_db: str, db_engine: Asy
         )
         version = await conn.scalar(text("SELECT version_num FROM app.alembic_version"))
     assert tables == EXPECTED_TABLES | {"alembic_version"}
-    assert version == "0003_fk_indexes"
+    assert version == "0004_review_idempotency"

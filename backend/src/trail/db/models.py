@@ -447,6 +447,14 @@ class Review(Base):
     __table_args__ = (
         CheckConstraint("rating BETWEEN 1 AND 4", name="rating_range"),
         Index("ix_reviews_card_id", "card_id"),
+        # One review per (user, Idempotency-Key): a double-submitted rating inserts once (AC4.4).
+        Index(
+            "reviews_idempotency",
+            "user_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -464,6 +472,7 @@ class Review(Base):
     due_before: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     due_after: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     retrievability_before: Mapped[float | None] = mapped_column(Double)
+    idempotency_key: Mapped[str | None] = mapped_column(Text)
 
 
 Index("ix_reviews_user_id_reviewed_at", Review.user_id, Review.reviewed_at.desc())
