@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 
 import pytest
@@ -374,3 +375,150 @@ async def test_user_b_never_retrieves_user_a_chunks(
     for call in llm.grounded_calls:
         sources = {r.source.removeprefix("chunk:") for r in call["results"]}
         assert sources <= a_ids or sources <= b_ids
+
+
+async def test_model_refusal_is_not_in_sources_not_a_503(
+    db_session: AsyncSession,
+    session_factory: SessionFactory,
+    settings: Settings,
+    user_a: TestUser,
+    embedder: FakeEmbeddingProvider,
+    seed_source: SeedFn,
+) -> None:
+    await seed_source(user_a.id, "Pets", [CATS])
+    thread_id = await _thread(db_session, user_a)
+    llm = FakeLLMProvider()
+    llm.queue_grounded(LLMProviderError("llm_refused"))
+    out = await ask(
+        session_factory,
+        llm,
+        embedder,
+        settings,
+        user_id=user_a.id,
+        thread_id=thread_id,
+        question=CATS,
+    )
+    assert out.content == NOT_IN_SOURCES_TEXT
+    assert out.grounded is False
+    assert [r.role for r in await _messages(db_session, thread_id)] == ["user", "assistant"]
+
+
+async def _used(db: AsyncSession, user: TestUser) -> int:
+    total = await db.scalar(
+        select(func.coalesce(func.sum(UsageDaily.tutor_questions), 0)).where(
+            UsageDaily.user_id == user.id
+        )
+    )
+    return int(total or 0)
+
+
+@pytest.mark.parametrize(
+    ("code", "refunded"),
+    [
+        ("llm_timeout", True),
+        ("llm_unavailable", True),
+        ("llm_rate_limited", False),
+        ("llm_auth", False),
+    ],
+)
+async def test_quota_refund_only_for_timeouts_and_5xx(
+    code: str,
+    refunded: bool,
+    db_session: AsyncSession,
+    session_factory: SessionFactory,
+    settings: Settings,
+    user_a: TestUser,
+    embedder: FakeEmbeddingProvider,
+    seed_source: SeedFn,
+) -> None:
+    await seed_source(user_a.id, "Pets", [CATS])
+    thread_id = await _thread(db_session, user_a)
+    llm = FakeLLMProvider()
+    llm.queue_grounded(LLMProviderError(code))
+    with pytest.raises(AppError):
+        await ask(
+            session_factory,
+            llm,
+            embedder,
+            settings,
+            user_id=user_a.id,
+            thread_id=thread_id,
+            question=CATS,
+            enforce_limits=True,
+        )
+    assert await _used(db_session, user_a) == (0 if refunded else 1)
+
+
+async def test_unknown_model_id_is_still_priced_and_counts_toward_budget(
+    db_session: AsyncSession,
+    session_factory: SessionFactory,
+    settings: Settings,
+    user_a: TestUser,
+    embedder: FakeEmbeddingProvider,
+    seed_source: SeedFn,
+) -> None:
+    from trail.db.repositories.sources import UsageRepository
+
+    _, chunks = await seed_source(user_a.id, "Pets", [CATS])
+    thread_id = await _thread(db_session, user_a)
+    llm = FakeLLMProvider()
+    # Anthropic-style provider (not fake) reporting an unlisted snapshot id.
+    llm.provider_name = "anthropic"  # type: ignore[misc]
+    llm.queue_grounded(
+        GroundedRaw(
+            [RawTextBlock(CATS, [RawCitation(0, f"chunk:{chunks[0].id}", CATS)])],
+            "claude-unlisted-snapshot-9",
+            1000,
+            500,
+            0,
+            1,
+            "end_turn",
+        )
+    )
+    await ask(
+        session_factory,
+        llm,
+        embedder,
+        settings,
+        user_id=user_a.id,
+        thread_id=thread_id,
+        question=CATS,
+    )
+    row = (
+        await db_session.execute(
+            select(LlmCall).where(LlmCall.user_id == user_a.id, LlmCall.purpose == "tutor")
+        )
+    ).scalar_one()
+    assert row.cost_usd_est is not None
+    assert float(row.cost_usd_est) > 0
+    # Even a NULL-cost row with tokens counts toward spend.
+    row.cost_usd_est = None
+    await db_session.flush()
+    since = dt.datetime.now(dt.UTC) - dt.timedelta(days=1)
+    assert await UsageRepository(db_session).llm_spend_since(since) > 0
+
+
+async def test_source_title_is_sanitized_for_the_model(
+    db_session: AsyncSession,
+    session_factory: SessionFactory,
+    settings: Settings,
+    user_a: TestUser,
+    embedder: FakeEmbeddingProvider,
+    seed_source: SeedFn,
+) -> None:
+    await seed_source(user_a.id, "Bad\x01title\n" + "x" * 500, [CATS])
+    thread_id = await _thread(db_session, user_a)
+    llm = FakeLLMProvider()
+    await ask(
+        session_factory,
+        llm,
+        embedder,
+        settings,
+        user_id=user_a.id,
+        thread_id=thread_id,
+        question=CATS,
+    )
+    title = llm.grounded_calls[0]["results"][0].title
+    assert "\x01" not in title
+    assert "\n" not in title
+    assert len(title) < 140

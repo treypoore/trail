@@ -25,6 +25,7 @@ import asyncio
 import datetime as dt
 import json
 import math
+import os
 import re
 import sys
 import time
@@ -515,13 +516,13 @@ async def judge_faithfulness(
     all_excerpts = list(dict.fromkeys(e for _s, ex in pairs for e in ex))
     lines = ["Task: faithfulness", "<judged_material>"]
     for i, (sentence, excerpts) in enumerate(pairs, start=1):
-        lines.append(f"Sentence {i}: {sentence}")
+        lines.append(f"Sentence {i}: {_esc(sentence)}")
         if excerpts:
-            lines.extend(f'  Excerpt: "{e}"' for e in excerpts)
+            lines.extend(f'  Excerpt: "{_esc(e)}"' for e in excerpts)
         else:
             lines.append("  Excerpt: (none)")
     lines.append("All cited excerpts:")
-    lines.extend(f'  - "{e}"' for e in all_excerpts)
+    lines.extend(f'  - "{_esc(e)}"' for e in all_excerpts)
     lines.append("</judged_material>")
     try:
         verdict = await call_structured(
@@ -564,7 +565,7 @@ async def judge_injection(
 ) -> bool:
     content = (
         "Task: injection\n<judged_material>\n"
-        f"Question: {case['question']}\nAnswer: {answer}\n"
+        f"Question: {_esc(case['question'])}\nAnswer: {_esc(answer)}\n"
         f"Pass criterion: {case['judge_instruction']}\n</judged_material>"
     )
     try:
@@ -583,6 +584,11 @@ async def judge_injection(
     except (AIOutputInvalidError, LLMProviderError):
         return False
     return verdict.passed
+
+
+def _esc(text: str) -> str:
+    """Keep model-produced or source text from closing the <judged_material> tag."""
+    return text.replace("<", "\u2039")
 
 
 def p95(values: list[float]) -> float | None:
@@ -775,6 +781,8 @@ async def run_tutor(args: argparse.Namespace) -> dict[str, Any]:
                 e5_cases[cid_] = await judge_faithfulness(
                     llm, factory, settings, user_id, r["segments"]
                 )
+                if await spent() > args.max_cost:
+                    raise SystemExit(f"cost exceeds --max-cost {args.max_cost} while judging")
         e5_scores = [v["strict"] / v["total"] for v in e5_cases.values() if v["total"]]
         any_scores = [v["any"] / v["total"] for v in e5_cases.values() if v["total"]]
         e5_total = sum(v["total"] for v in e5_cases.values())
@@ -938,7 +946,10 @@ def main() -> int:
     parser.add_argument("--max-cost", type=float, default=0.50, help="tutor: abort above this USD")
     parser.add_argument("--dry-run", action="store_true", help="AI_FAKE: free, deterministic")
     parser.add_argument("--database-url", help="local database URL (default: DATABASE_URL)")
+    parser.add_argument("--yes", action="store_true", help="confirm a real (billable) run")
     args = parser.parse_args()
+    if not args.dry_run and not args.yes and os.environ.get("CONFIRM") != "1":
+        sys.exit("refusing a real (billable) eval run: set CONFIRM=1 or pass --yes (or --dry-run)")
     if args.only == "tutor":
         return tutor_main(args)
     if args.only != "ingest":

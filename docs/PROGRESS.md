@@ -125,6 +125,15 @@ Earlier, resolved 2026-11-19 by James (Phase 0):
 - The eval ingests fixtures only as far as chunks and embeddings for the tutor suite, so tutor E8 covers answers only.
 - Retrieval SQL uses an unqualified `vector` and `<=>`, so on Supabase (pgvector in the `extensions` schema) it needs `extensions` on the role's search_path. Check in Phase 6.
 
+## Phase 5 review follow-ups (code-reviewer: APPROVE, 0 Critical)
+Fixed in the Phase 5 fix cycle: HNSW + user-filter recall (pgvector iterative scan, with a 3,000-row test), unpriced model ids bypassing the budget (fallback pricing and snapshot prefix match), provider refusal now returns not-in-sources, max_tokens trailing fragments dropped, uncited text from failed citations dropped, quota refund on timeouts and 5xx, strict ownership in the guard, source-title sanitizing, history cap, eval script requires CONFIRM=1.
+Carried forward:
+- **Verify pgvector >= 0.8.0 on Supabase and in prod (Phase 6).** Local Docker has 0.8.7. Below 0.8.0 the iterative-scan SET is skipped (logged as `hnsw_iterative_scan_unavailable`) and the recall problem remains. Fallback: an exact scan over the user's own chunks.
+- The global budget check is non-atomic (bounded overshoot with concurrent requests). There is **no per-IP or per-minute rate limit** (SECURITY §1): plan API Gateway throttling in Phase 6 and a check in 9A.
+- The quota refund uses today's UTC date, so a question straddling midnight refunds against the wrong day.
+- Spec wording to update: AI_SPEC §7.2 says 180 words, tutor/v3 says 120 (MAX_TOKENS 600); §7.3 step 4 has no way to detect "factual" uncited sentences (the code uses a character share); a provider refusal now returns not-in-sources.
+- The first browser run after tutor work saw two mobile specs stuck at `queued` for 30 s, likely the worker importing in-progress pipeline code. Two later runs and the final clean run (38/38) were fine.
+
 ## Known bugs
 - **BUG-001** (open, owned by 9A): magic-link sign-in always reports "expired or already used". Hypotheses: StrictMode double exchange, an email scanner pre-consuming the link, or a missing PKCE verifier. Password login is unaffected. Details are in `docs/BUGS.md`.
 

@@ -79,7 +79,9 @@ def test_invalid_uuid_and_foreign_chunk_are_dropped() -> None:
     out = validate_citations(raw, [a], USER)
     assert out.grounded
     assert (out.valid_citations, out.invalid_citations) == (1, 3)
-    assert [len(s.citations) for s in out.segments] == [1, 0, 0, 0]
+    # W4: segments whose citations ALL failed are dropped from the displayed answer.
+    assert [s.text for s in out.segments] == ["Cats sleep."]
+    assert [len(s.citations) for s in out.segments] == [1]
 
 
 def test_wrong_index_is_rejected_even_with_a_retrieved_uuid() -> None:
@@ -162,3 +164,43 @@ def test_partial_flag_over_30_percent_uncited() -> None:
         [_cite(a, 0, "They nap in sunny spots for most of the day.")],
     )
     assert not validate_citations(_raw(big_cited, short_uncited), [a], USER).partial
+
+
+def test_failed_citation_segment_is_dropped_but_plain_uncited_text_stays() -> None:
+    a = _item(TEXT_A, 1)
+    raw = _raw(
+        RawTextBlock("Cats sleep a lot.", [_cite(a, 0, "Cats sleep a lot.")]),
+        RawTextBlock(" Forged claim here.", [RawCitation(0, f"chunk:{uuid.uuid4()}", TEXT_A)]),
+        RawTextBlock(" Plain bridge.", []),
+    )
+    out = validate_citations(raw, [a], USER)
+    assert [s.text for s in out.segments] == ["Cats sleep a lot.", " Plain bridge."]
+    assert "Forged" not in out.text
+
+
+def test_all_citations_failed_replaces_the_answer() -> None:
+    a = _item(TEXT_A, 1)
+    raw = _raw(RawTextBlock("Only forged.", [RawCitation(0, f"chunk:{uuid.uuid4()}", TEXT_A)]))
+    out = validate_citations(raw, [a], USER)
+    assert out.suppressed
+    assert out.text == NOT_IN_SOURCES_TEXT
+
+
+def test_max_tokens_drops_trailing_uncited_fragment() -> None:
+    a = _item(TEXT_A, 1)
+    raw = _raw(
+        RawTextBlock("Cats sleep a lot.", [_cite(a, 0, "Cats sleep a lot.")]),
+        RawTextBlock(" And then they also", []),
+    )
+    raw.stop_reason = "max_tokens"
+    out = validate_citations(raw, [a], USER)
+    assert out.text == "Cats sleep a lot."
+    raw.stop_reason = "end_turn"
+    assert validate_citations(raw, [a], USER).text.endswith("they also")
+
+
+def test_chunk_without_a_recorded_owner_is_rejected() -> None:
+    a = _item(TEXT_A, 1, user=None)
+    out = validate_citations(_raw(RawTextBlock("x", [_cite(a, 0, "Cats sleep a lot.")])), [a], USER)
+    assert out.valid_citations == 0
+    assert out.suppressed

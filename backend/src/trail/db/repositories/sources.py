@@ -268,7 +268,21 @@ class UsageRepository(UserScopedRepository):
 
     async def llm_spend_since(self, since: dt.datetime) -> float:
         """Sum of estimated LLM cost (USD) for calls at or after ``since`` (all users)."""
-        stmt = select(func.coalesce(func.sum(LlmCall.cost_usd_est), 0)).where(
-            LlmCall.created_at >= since
-        )
+        # A row with tokens but no cost (an unpriced model id) counts at a conservative price,
+        # so the budget cannot be bypassed.
+        fallback = (
+            func.coalesce(LlmCall.input_tokens, 0) * 2
+            + func.coalesce(LlmCall.output_tokens, 0) * 10
+        ) / 1_000_000
+        stmt = select(
+            func.coalesce(func.sum(func.coalesce(LlmCall.cost_usd_est, fallback)), 0)
+        ).where(LlmCall.created_at >= since)
         return float((await self.session.execute(stmt)).scalar_one())
+
+    async def decrement_tutor_questions(self, user_id: uuid.UUID, day: dt.date) -> None:
+        """Give back one tutor question for ``day`` (never below zero)."""
+        await self.session.execute(
+            update(UsageDaily)
+            .where(UsageDaily.user_id == user_id, UsageDaily.day == day)
+            .values(tutor_questions=func.greatest(UsageDaily.tutor_questions - 1, 0))
+        )

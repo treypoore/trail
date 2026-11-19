@@ -13,11 +13,16 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, TypedDict
 
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from trail.ai.providers.base import EmbeddingProvider
+from trail.logging import get_logger
+
+log = get_logger("trail.ai.retrieval")
 
 HNSW_EF_SEARCH = 80
+HNSW_MAX_SCAN_TUPLES = 20000
 CANDIDATES = 20
 RRF_K = 60
 DEFAULT_K = 8
@@ -72,6 +77,21 @@ _SCOPE_SQL = {
 _COLS = "c.id, c.source_id, c.user_id, s.title, c.ordinal, c.text"
 
 
+async def _enable_iterative_scan(session: AsyncSession) -> None:
+    """The user_id filter runs AFTER the HNSW scan, so in a shared table a user could get few or
+    no vector hits. pgvector >= 0.8.0 keeps scanning until enough rows pass the filter
+    (``hnsw.iterative_scan``, bounded by ``hnsw.max_scan_tuples``). Older pgvector rejects the
+    setting: it is tried in a savepoint and skipped, never fatal."""
+    try:
+        async with session.begin_nested():
+            await session.execute(text("SET LOCAL hnsw.iterative_scan = relaxed_order"))
+            await session.execute(
+                text(f"SET LOCAL hnsw.max_scan_tuples = {int(HNSW_MAX_SCAN_TUPLES)}")
+            )
+    except DBAPIError:
+        log.warning("hnsw_iterative_scan_unavailable")
+
+
 def vector_literal(vec: list[float]) -> str:
     return "[" + ",".join(f"{x:.7g}" for x in vec) + "]"
 
@@ -107,6 +127,7 @@ async def retrieve(
     scope_sql = _SCOPE_SQL[scope_type]
 
     await session.execute(text(f"SET LOCAL hnsw.ef_search = {int(HNSW_EF_SEARCH)}"))
+    await _enable_iterative_scan(session)
     vec_rows = (
         await session.execute(
             text(

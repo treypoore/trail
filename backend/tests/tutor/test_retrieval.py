@@ -165,3 +165,75 @@ async def test_concept_scope_uses_the_concepts_sources(
     # Another user cannot use A's concept id as a scope.
     res_b = await retrieve(db_session, embedder, user_id=user_b.id, question=CATS, scope=scope)  # type: ignore[arg-type]
     assert res_b.items == []
+
+
+async def test_own_chunk_found_among_thousands_of_nearby_other_user_chunks(
+    db_session: AsyncSession,
+    user_a: TestUser,
+    user_b: TestUser,
+    embedder: FakeEmbeddingProvider,
+) -> None:
+    """W1: the user filter runs after the HNSW scan; iterative scan keeps the user's own,
+    farther chunk reachable when other users' chunks crowd the neighbourhood."""
+    import random
+
+    from sqlalchemy import insert
+
+    from trail.db.models import Chunk, Source, SourceKind
+
+    query = "zebra quokka narwhal"
+    q = embedder.vector(query)
+    rng = random.Random(7)
+
+    def near(scale: float) -> list[float]:
+        v = [x + rng.gauss(0, scale) for x in q]
+        norm = sum(x * x for x in v) ** 0.5
+        return [x / norm for x in v]
+
+    sources = {}
+    for user, _status in ((user_a, "ready"), (user_b, "ready")):
+        src = Source(
+            user_id=user.id,
+            kind=SourceKind.TEXT_NOTE,
+            title=f"S-{user.email}",
+            raw_text="x",
+            content_hash=f"h-{uuid.uuid4()}",
+            char_count=1,
+            status=SourceStatus.READY,
+        )
+        db_session.add(src)
+        sources[user.id] = src
+    await db_session.flush()
+    mine = Chunk(
+        user_id=user_a.id,
+        source_id=sources[user_a.id].id,
+        ordinal=0,
+        text="My only passage about something unrelated.",
+        token_count=8,
+        start_char=0,
+        end_char=10,
+        embedding=near(0.02),
+    )
+    db_session.add(mine)
+    await db_session.execute(
+        insert(Chunk),
+        [
+            {
+                "user_id": user_b.id,
+                "source_id": sources[user_b.id].id,
+                "ordinal": i,
+                "text": f"Other passage number {i}.",
+                "token_count": 4,
+                "start_char": 0,
+                "end_char": 10,
+                "embedding": near(0.004),
+            }
+            for i in range(3000)
+        ],
+    )
+    await db_session.flush()
+    res = await retrieve(
+        db_session, embedder, user_id=user_a.id, question=query, scope={"type": "all"}
+    )
+    assert mine.id in {r.chunk_id for r in res.items}
+    assert all(r.user_id == user_a.id for r in res.items)

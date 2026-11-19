@@ -18,7 +18,7 @@ from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from trail.ai.pricing import estimate_cost_usd
+from trail.ai.pricing import estimate_cost_or_fallback
 from trail.db.models import LlmCall
 
 # Embeddings have no prompt; this is logged as their prompt_version (the column is NOT NULL).
@@ -48,7 +48,7 @@ async def log_llm_call(
     if status not in ("ok", "error"):
         raise ValueError(f"status must be 'ok' or 'error', got {status!r}")
     if cost_usd is None and input_tokens is not None:
-        cost_usd = estimate_cost_usd(model, input_tokens, output_tokens or 0)
+        cost_usd = estimate_cost_or_fallback(model, input_tokens, output_tokens or 0)
     row = LlmCall(
         user_id=user_id,
         job_id=job_id,

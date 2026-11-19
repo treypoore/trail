@@ -320,6 +320,7 @@ def filter_cards(cards: list[CardItem], chunk_texts: list[str]) -> CardFilterRep
 REFUSAL_SENTENCE = "I couldn't find that in your sources."
 NOT_IN_SOURCES_TEXT = "I couldn't find that in your sources. Try adding a source about it."
 PARTIAL_THRESHOLD = 0.30
+MAX_CITED_TEXT_CHARS = 1000
 CHUNK_PREFIX = "chunk:"
 
 
@@ -387,7 +388,7 @@ def _resolve_citation(
         return None
     if cited_id != item.chunk_id:  # the index and the source string must agree
         return None
-    if item.user_id is not None and item.user_id != user_id:  # ownership, asserted again
+    if item.user_id != user_id:  # ownership, asserted again (a missing owner is rejected too)
         return None
     if not quote_in_chunk(cited_text, item.text):
         return None
@@ -404,12 +405,14 @@ def validate_citations(
     full_text = "".join(b.text for b in raw.blocks)
     numbers: dict[uuid.UUID, int] = {}
     segments: list[SegmentOut] = []
+    failed_only: set[int] = set()  # segments whose citations ALL failed validation
     valid = invalid = 0
     for block in raw.blocks:
         if not block.text:
             continue
         seg = SegmentOut(text=block.text)
         seen: set[int] = set()
+        seg_valid = 0
         for cite in block.citations:
             item = _resolve_citation(
                 cite.search_result_index, cite.source, cite.cited_text, retrieved, user_id
@@ -418,6 +421,7 @@ def validate_citations(
                 invalid += 1
                 continue
             valid += 1
+            seg_valid += 1
             n = numbers.setdefault(item.chunk_id, len(numbers) + 1)
             if n in seen:
                 continue
@@ -428,9 +432,11 @@ def validate_citations(
                     chunk_id=item.chunk_id,
                     source_id=item.source_id,
                     source_title=item.source_title,
-                    cited_text=cite.cited_text,
+                    cited_text=cite.cited_text[:MAX_CITED_TEXT_CHARS],
                 )
             )
+        if block.citations and seg_valid == 0:
+            failed_only.add(len(segments))
         segments.append(seg)
 
     if _is_refusal(full_text):
@@ -444,6 +450,14 @@ def validate_citations(
         )
     if valid == 0:
         return not_in_sources(suppressed=True, invalid=invalid)
+
+    if raw.stop_reason == "max_tokens":
+        # Cut off mid-answer: a trailing fragment without a valid citation is not shown.
+        while len(segments) > 1 and not segments[-1].citations:
+            segments.pop()
+            failed_only.discard(len(segments))
+    # A segment whose citations all failed is unverified text: drop it from the displayed answer.
+    segments = [seg for i, seg in enumerate(segments) if i not in failed_only]
 
     total = sum(len(seg.text.strip()) for seg in segments)
     uncited = sum(len(seg.text.strip()) for seg in segments if not seg.citations)

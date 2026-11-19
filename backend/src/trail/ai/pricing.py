@@ -24,9 +24,25 @@ _PER_TOKEN_SCALE = Decimal(1_000_000)
 _QUANT = Decimal("0.000001")  # matches Numeric(10, 6)
 
 
+# Conservative price for a model id we cannot resolve (the most expensive listed tier), so the
+# daily budget can never be bypassed by an unknown id (a dated snapshot, an alias).
+FALLBACK_PRICE: tuple[Decimal, Decimal] = (Decimal("2"), Decimal("10"))
+
+
+def resolve_price(model: str) -> tuple[Decimal, Decimal] | None:
+    """Exact id, else the longest listed id that prefixes it (dated snapshots such as
+    ``claude-sonnet-5-5-20261101``)."""
+    if model in PRICES:
+        return PRICES[model]
+    for known in sorted(PRICES, key=len, reverse=True):
+        if model.startswith(known):
+            return PRICES[known]
+    return None
+
+
 def estimate_cost_usd(model: str, input_tokens: int, output_tokens: int = 0) -> Decimal | None:
     """Estimated cost, or ``None`` for a model with no listed price (never guessed)."""
-    price = PRICES.get(model)
+    price = resolve_price(model)
     if price is None:
         return None
     in_price, out_price = price
@@ -38,3 +54,15 @@ def estimate_cost_usd(model: str, input_tokens: int, output_tokens: int = 0) -> 
 
 def estimate_embedding_cost_usd(model: str, input_tokens: int) -> Decimal | None:
     return estimate_cost_usd(model, input_tokens, 0)
+
+
+def estimate_cost_or_fallback(model: str, input_tokens: int, output_tokens: int = 0) -> Decimal:
+    """Like :func:`estimate_cost_usd`, but an unknown model is priced at ``FALLBACK_PRICE``."""
+    known = estimate_cost_usd(model, input_tokens, output_tokens)
+    if known is not None:
+        return known
+    in_price, out_price = FALLBACK_PRICE
+    cost = (
+        Decimal(input_tokens) * in_price + Decimal(output_tokens) * out_price
+    ) / _PER_TOKEN_SCALE
+    return cost.quantize(_QUANT)

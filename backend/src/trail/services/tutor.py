@@ -18,12 +18,15 @@ and NO assistant message (and no user message) is stored.
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
+import re
 import uuid
 from decimal import Decimal
 from typing import Any
 
 from trail.ai.call_log import log_llm_call
 from trail.ai.guards import TutorAnswer, not_in_sources, validate_citations
+from trail.ai.pricing import estimate_cost_usd
 from trail.ai.prompts import load_prompt
 from trail.ai.providers.base import (
     AIConfigurationError,
@@ -37,6 +40,7 @@ from trail.ai.providers.base import (
 from trail.ai.retrieval import RetrievalResult, Retrieved, parse_scope, retrieve
 from trail.api.schemas.tutor import MessageOut as TutorMessageOut
 from trail.config import Settings
+from trail.db.repositories.sources import UsageRepository
 from trail.db.repositories.tutor import TutorRepository
 from trail.db.session import SessionFactory
 from trail.errors import AppError, NotFoundError
@@ -48,6 +52,9 @@ log = get_logger("trail.services.tutor")
 
 PROMPT_NAME, PROMPT_VERSION = "tutor", "v3"
 HISTORY_TURNS = 4
+HISTORY_CHARS = 1500  # per prior turn
+TITLE_CHARS = 120
+REFUND_CODES = frozenset({"llm_timeout", "llm_unavailable", "llm_unreachable", "TimeoutError"})
 MAX_TOKENS = 600
 DEADLINE_S = 26.0  # one question must finish inside API Gateway's 30 s
 AI_UNAVAILABLE_MESSAGE = "The tutor is unavailable right now. Please try again in a moment."
@@ -67,19 +74,27 @@ def _history(rows: list[Any]) -> list[dict[str, str]]:
         if row.role not in ("user", "assistant") or not row.content:
             continue
         if turns and turns[-1]["role"] == row.role:
-            turns[-1]["content"] += "\n" + row.content
+            turns[-1]["content"] = (turns[-1]["content"] + "\n" + row.content)[:HISTORY_CHARS]
         elif turns or row.role == "user":
-            turns.append({"role": row.role, "content": row.content})
+            turns.append({"role": row.role, "content": row.content[:HISTORY_CHARS]})
     if turns and turns[-1]["role"] == "user":
         turns.pop()
     return turns
+
+
+_CONTROL = re.compile(r"[\x00-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2060\ufeff]")
+
+
+def _clean_title(title: str) -> str:
+    """A source title goes into the model-visible ``title``: no control characters, short."""
+    return _CONTROL.sub(" ", title).strip()[:TITLE_CHARS] or "Untitled source"
 
 
 def _result_blocks(items: list[Retrieved]) -> list[SearchResultInput]:
     return [
         SearchResultInput(
             source=f"chunk:{r.chunk_id}",
-            title=f"{r.source_title} · part {r.ordinal + 1}",
+            title=f"{_clean_title(r.source_title)} · part {r.ordinal + 1}",
             text=r.text,
         )
         for r in items
@@ -167,7 +182,8 @@ async def _generate(
     history: list[dict[str, str]],
     question: str,
     items: list[Retrieved],
-) -> GroundedRaw:
+) -> GroundedRaw | None:
+    """The raw answer, or ``None`` when the model refused (shown as not-in-sources)."""
     prompt = load_prompt(PROMPT_NAME, PROMPT_VERSION)
     model = settings.llm_model_smart
     try:
@@ -182,6 +198,7 @@ async def _generate(
             )
     except Exception as exc:  # provider error, timeout, anything: grounded or silent
         code = exc.code if isinstance(exc, LLMProviderError) else type(exc).__name__[:40]
+        refused = code == "llm_refused"
         await _log_call(
             session_factory,
             user_id=user_id,
@@ -193,8 +210,13 @@ async def _generate(
             latency_ms=None,
             error_code=code,
         )
+        if refused:
+            return None  # grounded or silent: a refusal becomes the not-in-sources response
+        if code in REFUND_CODES:
+            await _refund_quota(session_factory, user_id)
         raise _unavailable() from exc
-    cost_model = raw.model or model
+    # Price by the configured model id when the API reports an unknown snapshot/alias.
+    cost_model = raw.model if estimate_cost_usd(raw.model or "", 1) is not None else model
     await _log_call(
         session_factory,
         user_id=user_id,
@@ -207,6 +229,16 @@ async def _generate(
         error_code=None,
     )
     return raw
+
+
+async def _refund_quota(session_factory: SessionFactory, user_id: uuid.UUID) -> None:
+    """The provider failed (timeout / 5xx), not the user: give the question back. The count for
+    any other failure stays spent (never refunded)."""
+    async with session_factory() as session:
+        await UsageRepository(session).decrement_tutor_questions(
+            user_id, dt.datetime.now(dt.UTC).date()
+        )
+        await session.commit()
 
 
 def _segments_json(answer: TutorAnswer) -> list[dict[str, Any]]:
@@ -283,7 +315,11 @@ async def ask(
             question=question,
             items=result.items,
         )
-        answer = validate_citations(raw, result.items, user_id)
+        answer = (
+            not_in_sources(suppressed=False)
+            if raw is None
+            else validate_citations(raw, result.items, user_id)
+        )
         if answer.suppressed:
             log.warning("ungrounded_suppressed", invalid_citations=answer.invalid_citations)
     if capture is not None:
