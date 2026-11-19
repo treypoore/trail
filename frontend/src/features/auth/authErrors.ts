@@ -62,3 +62,25 @@ export function oauthMessage(error: unknown): string {
   if (isRateLimited(error)) return MESSAGES.rateLimitedLogin
   return MESSAGES.generic
 }
+
+export const CALLBACK_MESSAGES = {
+  expired:
+    'This sign-in link has expired or was already used. Links work once and expire after an hour. Request a new one, or sign in with your password.',
+  otherBrowser:
+    'This sign-in link has to be opened in the same browser you requested it from. Request a new link here, or sign in with your password.',
+  denied: 'Sign-in was cancelled or not allowed. Try again, or sign in with your password.',
+  generic: "That sign-in link didn't work. Request a new one, or sign in with your password.",
+} as const
+
+/** Friendly copy for a redirect or exchange error; never the raw provider text. */
+export function callbackMessage(code: string | null | undefined, message?: string | null): string {
+  const text = `${code ?? ''} ${message ?? ''}`.toLowerCase()
+  if (/otp_expired|expired|already been used|invalid or has expired/.test(text)) {
+    return CALLBACK_MESSAGES.expired
+  }
+  if (/code verifier|flow_state|pkce|bad_code_verifier/.test(text)) {
+    return CALLBACK_MESSAGES.otherBrowser
+  }
+  if (/access_denied/.test(text)) return CALLBACK_MESSAGES.denied
+  return CALLBACK_MESSAGES.generic
+}

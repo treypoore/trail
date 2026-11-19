@@ -41,6 +41,8 @@ export const fakeAuth = {
   signInWithOAuth: vi.fn(),
   signOut: vi.fn(),
   refreshSession: vi.fn(),
+  exchangeCodeForSession: vi.fn(),
+  verifyOtp: vi.fn(),
 }
 
 /** Sets the stored session a fresh page load would restore, without touching mock overrides. */
@@ -74,6 +76,13 @@ export function resetFakeAuth(session: Session | null = null) {
     setSession(null)
     return { error: null }
   })
+  const signInViaRedirect = async () => {
+    const next = makeSession()
+    setSession(next)
+    return { data: { session: next, user: next.user }, error: null }
+  }
+  fakeAuth.exchangeCodeForSession.mockReset().mockImplementation(signInViaRedirect)
+  fakeAuth.verifyOtp.mockReset().mockImplementation(signInViaRedirect)
   fakeAuth.refreshSession
     .mockReset()
     .mockResolvedValue({ data: { session: null, user: null }, error: { message: 'no' } })

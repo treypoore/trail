@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '@/features/auth/auth-context'
 import { magicLinkMessage, oauthMessage, passwordSignInMessage } from '@/features/auth/authErrors'
+import { authCallbackUrl, rememberAuthFrom, safeFromPath } from '@/features/auth/authRedirect'
 import type { LoginRedirectState } from '@/features/auth/RequireAuth'
 import { isGoogleEnabled } from '@/lib/config'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
@@ -15,10 +16,7 @@ type Mode = 'password' | 'magic' | 'sent'
 
 /** Only same-app paths are honored, so `from` can't become an open redirect. */
 function safeFrom(state: unknown): string {
-  const from = (state as LoginRedirectState | null)?.from
-  if (typeof from !== 'string' || !from.startsWith('/') || from.startsWith('//')) return '/'
-  if (from === '/login' || from.startsWith('/login?')) return '/'
-  return from
+  return safeFromPath((state as LoginRedirectState | null)?.from)
 }
 
 function FormError({ id, message }: { id: string; message: string | null }) {
@@ -102,9 +100,11 @@ export function LoginPage() {
     setPending(true)
     setError(null)
     try {
+      // The link opens /auth/callback (usually in a new tab), which returns here afterwards.
+      rememberAuthFrom(safeFrom(location.state))
       const { error: authError } = await supabase.auth.signInWithOtp({
         email: email.trim(),
-        options: { emailRedirectTo: window.location.origin, shouldCreateUser: false },
+        options: { emailRedirectTo: authCallbackUrl(), shouldCreateUser: false },
       })
       const message = authError ? magicLinkMessage(authError) : null
       if (message) setError(message)
@@ -122,9 +122,10 @@ export function LoginPage() {
     setPending(true)
     setError(null)
     try {
+      rememberAuthFrom(safeFrom(location.state))
       const { error: authError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: window.location.origin },
+        options: { redirectTo: authCallbackUrl() },
       })
       if (authError) setError(oauthMessage(authError))
     } catch (e) {

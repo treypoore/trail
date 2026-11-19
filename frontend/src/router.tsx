@@ -2,6 +2,7 @@ import { createBrowserRouter, type RouteObject } from 'react-router'
 
 import { AppShell } from '@/components/AppShell'
 import { NotFoundPage } from '@/components/NotFoundPage'
+import { AuthCallbackPage } from '@/features/auth/AuthCallbackPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 import { LibraryPage } from '@/features/library/LibraryPage'
@@ -13,9 +14,11 @@ import { SettingsPage } from '@/features/settings/SettingsPage'
 import { TodayPage } from '@/features/today/TodayPage'
 import { TutorPage } from '@/features/tutor/TutorPage'
 
-// Everything except /login sits behind <RequireAuth> (ARCHITECTURE §8).
+// Everything except /login and /auth/callback sits behind <RequireAuth> (ARCHITECTURE §8).
 export const routes: RouteObject[] = [
   { path: 'login', element: <LoginPage /> },
+  // Public: magic-link / OAuth redirects land here (must be in Supabase's Redirect URLs).
+  { path: 'auth/callback', element: <AuthCallbackPage /> },
   {
     element: (
       <RequireAuth>

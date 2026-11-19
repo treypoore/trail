@@ -88,7 +88,8 @@ test.describe('Auth (AC1.4)', () => {
     await expect(page.getByRole('status')).toContainText(E2E_USER.email)
     expect(calls).toEqual(['otp'])
 
-    // What the link in the email redirects to (implicit flow).
+    // The emailed link goes through GoTrue's /verify, which redirects to emailRedirectTo
+    // (`<origin>/auth/callback`) with the session in the hash (implicit flow).
     const expiresAt = Math.floor(Date.now() / 1000) + 3600
     const hash = new URLSearchParams({
       access_token: accessToken(),
@@ -98,9 +99,10 @@ test.describe('Auth (AC1.4)', () => {
       token_type: 'bearer',
       type: 'magiclink',
     })
-    await page.goto(`/#${hash.toString()}`)
+    await page.goto(`/auth/callback#${hash.toString()}`)
 
     await expect(todayHeading(page)).toBeVisible()
+    await expect(page).toHaveURL(/\/$/)
     expect(calls).toContain('user')
     // The tokens are consumed from the URL, not left in the address bar.
     await expect(page).not.toHaveURL(/access_token/)
@@ -111,6 +113,24 @@ test.describe('Auth (AC1.4)', () => {
     await page.goto('/settings')
     expect((await me).status()).toBe(200)
     await expect(accountSection(page).getByText(E2E_USER.email, { exact: true })).toBeVisible()
+  })
+
+  test('magic link: an expired or reused link explains itself on /auth/callback', async ({
+    page,
+  }) => {
+    await routeSupabaseAuth(page)
+    await page.goto(
+      '/auth/callback#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
+    )
+    await expect(
+      page.getByRole('heading', { level: 1, name: "We couldn't sign you in" }),
+    ).toBeVisible()
+    await expect(page.getByRole('alert')).toContainText('expired or was already used')
+    await expect(page.getByText('Email link is invalid')).toHaveCount(0)
+    await expect(page).not.toHaveURL(/error/)
+    await page.getByRole('link', { name: 'Back to sign in' }).click()
+    await expect(page).toHaveURL(/\/login$/)
+    expect(await storedSession(page)).toBeNull()
   })
 
   test('reload keeps the session; sign out returns to /login and stays signed out', async ({

@@ -3,12 +3,17 @@ import { Navigate, useLocation } from 'react-router'
 
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/features/auth/auth-context'
+import { AUTH_CALLBACK_PATH, hasAuthParams } from '@/features/auth/authRedirect'
 
 export interface LoginRedirectState {
   from?: string
 }
 
-/** Gate for every route except `/login`. Remembers where the user was going. */
+/**
+ * Gate for every route except `/login` and `/auth/callback`. Remembers where the user was going.
+ * It never decides before AuthProvider's initial `getSession()` resolves (status `loading`), and
+ * supabase-js resolves that only after it has consumed any `#access_token` in the URL.
+ */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { status } = useAuth()
   const location = useLocation()
@@ -28,6 +33,12 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   }
 
   if (status === 'unauthenticated') {
+    // An auth redirect that landed on a guarded page (e.g. an old link to the site root that
+    // carries `#error=...` or `?code=...`): let the callback page explain or finish it, instead
+    // of silently dropping it on /login.
+    if (hasAuthParams(location.search, location.hash)) {
+      return <Navigate to={`${AUTH_CALLBACK_PATH}${location.search}${location.hash}`} replace />
+    }
     // The hash is dropped on purpose: it can hold magic-link tokens.
     const from = `${location.pathname}${location.search}`
     const state: LoginRedirectState = { from }

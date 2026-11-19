@@ -85,7 +85,10 @@ describe('LoginPage', () => {
 
     expect(fakeAuth.signInWithOtp).toHaveBeenCalledWith({
       email: 'ada@example.com',
-      options: { emailRedirectTo: window.location.origin, shouldCreateUser: false },
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        shouldCreateUser: false,
+      },
     })
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Check your email' }),
@@ -144,7 +147,7 @@ describe('LoginPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Continue with Google' }))
     expect(fakeAuth.signInWithOAuth).toHaveBeenCalledWith({
       provider: 'google',
-      options: { redirectTo: window.location.origin },
+      options: { redirectTo: `${window.location.origin}/auth/callback` },
     })
   })
 
