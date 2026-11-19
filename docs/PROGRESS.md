@@ -68,7 +68,7 @@ Deadline mode (James, 2026-11-19):
 - All other Phase 3–5 work is approved.
 - **Still gated (ask first):** `git push`, `supabase` commands, AWS/Amplify (`npx ampx`, `npx cdk`) and anything touching secrets.
 
-**Eval spend so far:** $0.00 of the $3.00 cap.
+**Eval spend so far:** ~$0.002 of the $3.00 cap (1 ingest run, 2026-11-19 02:41; the E8 hard gate passed).
 
 _Approve these in one pass. Unblocked work continues meanwhile._
 - [x] G1.3: **password login ✅ verified by James (2026-11-19). It is the primary path.** The magic link is a **known issue, BUG-001** (`docs/BUGS.md`): `/auth/callback` (e816760) now catches the failure, but Supabase reports "expired or already used" even when the link is clicked within a minute. James asked for no more magic-link tries tonight; the investigation moves to Phase 9A.
